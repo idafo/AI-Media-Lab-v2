@@ -1,0 +1,69 @@
+# Обязательная политика AI Media Lab. Все лимиты общие для проекта.
+[safe_mode]
+enabled = true
+scope = "project_all_agents"
+fail_closed = true
+processing_owner = "supervisor"
+subagent_rendering = false
+require_explicit_approval_per_render = true
+approval_reusable = false
+automatic_retries = false
+max_concurrent_processing_processes = 1
+max_total_processing_threads = 4
+include_child_processes = true
+frame_streaming = true
+allow_full_video_in_ram = false
+max_test_duration_seconds = 10
+
+default_profile = "SAFE_TEST"
+memory_limit_mib = 2048
+minimum_free_ram_mib = 2048
+poll_ms = 200
+stage_timeout_seconds = 900
+
+[profiles.SAFE_TEST]
+width = 1280
+height = 720
+fps = 30
+threads = 2
+max_seconds = 3
+
+[profiles.SAFE_PRODUCTION]
+width = 1920
+height = 1080
+fps = 60
+threads = 4
+max_seconds = 10
+
+[compute]
+device = "cpu"
+gpu = false
+cuda = false
+optix = false
+nvenc = false
+hardware_decoding = false
+hardware_filters = false
+hardware_encoding = false
+
+[ffmpeg]
+hwaccel = "none"
+video_encoder = "libx264"
+# Бюджет на всю команду. При дополнительных потоках пересчитать или запретить запуск.
+decoder_threads = 1
+filter_threads = 1
+filter_complex_threads = 1
+encoder_threads = 1
+x264_params = "threads=1:lookahead-threads=1:sync-lookahead=0"
+
+[blender]
+background = true
+engine = "CYCLES"
+cycles_device = "CPU"
+threads = 1
+
+[processing_environment]
+CUDA_VISIBLE_DEVICES = "-1"
+OMP_NUM_THREADS = "1"
+OPENBLAS_NUM_THREADS = "1"
+MKL_NUM_THREADS = "1"
+NUMEXPR_NUM_THREADS = "1"
