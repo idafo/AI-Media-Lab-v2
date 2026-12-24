@@ -1,0 +1,23 @@
+# Local media and generated outputs
+assets/
+references/
+prepared/
+renders/
+cache/
+tmp/
+*.mp4
+*.mov
+*.mkv
+*.mp3
+*.wav
+*.flac
+*.zip
+*.7z
+*.rar
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
