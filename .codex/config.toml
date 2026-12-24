@@ -1,0 +1,44 @@
+[agents]
+enabled = true
+max_threads = 2
+max_depth = 1
+
+[agents.director]
+description = "Режиссура"
+config_file = "agents/director.toml"
+
+[agents.edit_analyst]
+description = "Анализ референсов"
+config_file = "agents/edit_analyst.toml"
+
+[agents.motion_designer]
+description = "VFX и композитинг"
+config_file = "agents/motion_designer.toml"
+
+[agents.manga_artist]
+description = "Манга и манхва"
+config_file = "agents/manga_artist.toml"
+
+[agents.sakuga_animator]
+description = "Анимация и боёвка"
+config_file = "agents/sakuga_animator.toml"
+
+[agents.sound_designer]
+description = "Звук"
+config_file = "agents/sound_designer.toml"
+
+[agents.colorist]
+description = "Цвет"
+config_file = "agents/colorist.toml"
+
+[agents.engine_developer]
+description = "Движок"
+config_file = "agents/engine_developer.toml"
+
+[agents.quality_control]
+description = "Контроль качества"
+config_file = "agents/quality_control.toml"
+
+[agents.librarian]
+description = "База знаний"
+config_file = "agents/librarian.toml"
