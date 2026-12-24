@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "source_sha256": "d658840668cd9d2f673ab1e0e701fe9085a9aa492d9cc758eb968b53f9f4e055",
+      "source": "references/Yuta Okkotsu - Voca Na Mira [AMV\u29f8EDIT]! [ddw0cFNYwwU].mp4",
+      "coverage": "[42.000,45.000) s",
+      "goal": "\u0421\u043e\u043f\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0432\u0438\u0437\u0443\u0430\u043b\u044c\u043d\u044b\u0435 \u0430\u043a\u0446\u0435\u043d\u0442\u044b \u0441\u043e \u0437\u0432\u0443\u043a\u043e\u043c \u0438 \u0440\u0430\u0437\u043e\u0431\u0440\u0430\u0442\u044c \u0434\u0432\u0438\u0436\u0435\u043d\u0438\u0435, \u043a\u043e\u043c\u043f\u043e\u0437\u0438\u0446\u0438\u044e \u0438 \u043f\u0435\u0440\u0435\u0445\u043e\u0434\u044b",
+      "tags": [
+        "editing",
+        "rhythm",
+        "composition",
+        "scale",
+        "radial-blur",
+        "light-leak",
+        "typography"
+      ],
+      "note": "knowledge/notes/yuta_42_45.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "ad66df3761feb02324ae125ba437ef9d2fb18bc582e59440fa25383512072c6d",
+      "source": "assets/music/2hollis crush official video.mp3",
+      "coverage": "0\u2013160.079 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "sound"
+      ],
+      "note": "knowledge/notes/crush02_sound.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "c246e76fc76c747e48ec55bc39f41ed9bcf88760d80ee62a55e9dfeffd13371e",
+      "source": "assets/Demon Slayer - S2E5 (18).mp4",
+      "coverage": "6.10\u20139.60 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "3f24ceffa00bdf054b98d57139fce1a2f948f231c5be0d89b9a8f8814e419240",
+      "source": "assets/Demon Slayer - S2E5 (27).mp4",
+      "coverage": "1.60\u20135.15 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "20b9e617f36281bc8e2855f3c0565d513d92d0ec113577512fc347aba5a2f1ce",
+      "source": "assets/Demon Slayer - S2E5 (43).mp4",
+      "coverage": "0.10\u20130.95 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "9bd2929eb5bfa581b860c370787eda44756628755642823f735a7c6badcf285d",
+      "source": "assets/Demon Slayer - S2E5 (46).mp4",
+      "coverage": "0.20\u20133.30 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "6ec3288bf238ef233f08660c3e3dc3a841a2182d50ec7f2004ff14d81564c79b",
+      "source": "assets/Demon Slayer - S2E5 (56).mp4",
+      "coverage": "0.35\u20133.75 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "78750e24609a4aab3d8dec22f664ee55e6dc8d3947a7e27cd9c102ae34de2124",
+      "source": "assets/Demon Slayer - S2E5 (59).mp4",
+      "coverage": "0.35\u20132.05 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "af74da160a1a352287dd30b413404bce3b95d2e5458c79fb24859dcab46c6e6b",
+      "source": "assets/Demon Slayer - S2E5 (72).mp4",
+      "coverage": "0.20\u20131.65 s + 4.10\u20135.90 s",
+      "goal": "CRUSH TEST 02",
+      "tags": [
+        "crush02",
+        "edit"
+      ],
+      "note": "knowledge/notes/crush02_edit.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "c6e73c8ab909b5459e865e7b9c5d68f1aad3f98f521e4890c162920ab3abdfae",
+      "source": "renders/crush02_v2.mp4",
+      "coverage": "[6,10) s",
+      "goal": "CRUSH 02 continuity",
+      "tags": [
+        "motion_matching",
+        "eye_tracing",
+        "visual_hierarchy",
+        "rhythm_variation",
+        "visual_breathing",
+        "color_continuity",
+        "user_feedback"
+      ],
+      "note": "knowledge/notes/crush02_continuity.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "1e41b7491cba8d1f3cf96e8f84980d1425cc1c7cb5f62e87a9f7a8a235576432",
+      "source": "renders/crush02_v3.mp4",
+      "coverage": "[6,10) s",
+      "goal": "CRUSH 02 continuity",
+      "tags": [
+        "motion_matching",
+        "eye_tracing",
+        "visual_hierarchy",
+        "rhythm_variation",
+        "visual_breathing",
+        "color_continuity",
+        "user_feedback"
+      ],
+      "note": "knowledge/notes/crush02_continuity.md",
+      "status": "tested"
+    },
+    {
+      "source_sha256": "3f24ceffa00bdf054b98d57139fce1a2f948f231c5be0d89b9a8f8814e419240",
+      "source": "assets/Demon Slayer - S2E5 (27).mp4",
+      "coverage": "source frames 0-119, detail 54-100",
+      "goal": "Action-driven VFX: distinguish blade, cloth and release",
+      "tags": ["action_driven_vfx","motion_designer","sakuga_animator","edit_analyst","engine_developer","quality_control"],
+      "note": "knowledge/notes/action_driven_01.md",
+      "status": "observed"
+    },
+    {
+      "source_sha256": "3f24ceffa00bdf054b98d57139fce1a2f948f231c5be0d89b9a8f8814e419240",
+      "source": "assets/Demon Slayer - S2E5 (27).mp4",
+      "coverage": "source 72, CRUSH v3 frame 627",
+      "goal": "Single-frame linear compositing and occlusion",
+      "tags": ["motion_designer","colorist","sakuga_animator","engine_developer","quality_control"],
+      "note": "knowledge/notes/cinematic_627.md",
+      "status": "hypothesis"
+    }
+  ]
+}
