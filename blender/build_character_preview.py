@@ -44,7 +44,7 @@ def capsule_mesh(name, length, width, mat, armature, bone_name, depth=0.07):
     for i in range(steps + 1):
         a = math.pi / 2 + math.pi * i / steps
         points.append((radius * math.cos(a), length - radius + radius * math.sin(a)))
-    verts = [(x, -depth/2, z) for x,z in points] + [(x, depth/2, z) for x,z in points]
+    verts = [(x, z, -depth/2) for x,z in points] + [(x, z, depth/2) for x,z in points]
     n = len(points)
     faces = [tuple(range(n)), tuple(range(n, 2*n))]
     for i in range(n):
@@ -72,7 +72,8 @@ def sphere_mesh(name, radius, mat, armature, bone_name):
     obj.parent_type = "BONE"
     obj.parent_bone = bone_name
     obj.location = (0,0,0)
-    obj.scale = (1, 0.45, 1.15)
+    obj.scale = (1, 1.15, 0.45)
+    obj.location = (0, 0.20, 0)
     return obj
 
 
@@ -93,10 +94,11 @@ def main():
         bone = arm_data.edit_bones.new(item["name"])
         start = item["start"]
         end = item["end"]
-        bone.head = (start[0], 0.0, start[1])
-        bone.tail = (end[0], 0.0, end[1])
+        bone.head = (start[0], start[1], 0.0)
+        bone.tail = (end[0], end[1], 0.0)
         if (Vector(bone.tail) - Vector(bone.head)).length < 0.001:
-            bone.tail.z += 0.001
+            bone.tail.y += 0.001
+        bone.align_roll(Vector((0.0, 0.0, 1.0)))
         by_name[item["name"]] = bone
     for item in manifest["skeleton"]:
         parent = item.get("parent")
@@ -110,15 +112,15 @@ def main():
     cloth = material("Cloth | cobalt", (0.10,0.22,0.52))
     accent = material("Accent | cyan", (0.12,0.75,0.95))
     widths = {
-        "torso": .30, "neck": .11, "left_upper_arm": .12, "left_forearm": .10,
-        "right_upper_arm": .12, "right_forearm": .10, "left_thigh": .16,
+        "torso": .30, "neck": .11, "left_shoulder": .12, "left_upper_arm": .12, "left_forearm": .10,
+        "right_shoulder": .12, "right_upper_arm": .12, "right_forearm": .10, "left_thigh": .16,
         "left_shin": .13, "right_thigh": .16, "right_shin": .13,
     }
     for item in manifest["skeleton"]:
         name = item["name"]
         length = max(float(item["length"]), 0.04)
         if name in widths:
-            mat = cloth if name == "torso" else (skin if "arm" in name or "forearm" in name else ink)
+            mat = cloth if name == "torso" else (skin if "arm" in name or "forearm" in name or "shoulder" in name else ink)
             capsule_mesh("Part_" + name, length, widths[name], mat, arm, name)
     sphere_mesh("Head", .19, skin, arm, "head")
 
@@ -141,7 +143,24 @@ def main():
     scene.render.resolution_y = 900
     scene.render.resolution_percentage = 100
     scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.camera = None
+    # Orthographic camera and a simple lit 2D stage.
+    bpy.ops.object.camera_add(location=(0.0, 0.45, 5.0))
+    camera = bpy.context.object
+    camera.name = "AML_PreviewCamera"
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = 2.8
+    scene.camera = camera
+    bpy.ops.object.light_add(type="AREA", location=(0.0, 1.5, 3.0))
+    light = bpy.context.object
+    light.name = "AML_KeyLight"
+    light.data.energy = 450
+    light.data.shape = "DISK"
+    light.data.size = 4.0
+    scene.world.color = (0.015, 0.02, 0.05)
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.filepath = "//character_preview_"
+    scene.view_settings.view_transform = "Standard"
+    scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
