@@ -21,11 +21,12 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 1. Skeleton schema, validation, pose channels and 2D forward kinematics. (implemented)
 2. Motion clips and Blender interchange manifest. (implemented; no Blender execution)
 3. Analytic two-bone IK with bend direction and unreachable-target handling. (implemented; unit-tested)
-4. Articulation: per-limb controls, constraints, IK/FK blending and drawing/deformation adapters.
-5. Character artwork/parts and masks; clean line preservation.
-6. Animation polish: anticipation, spacing, arcs, overlap, smear/impact drawings.
-7. Integration with Manga FX graph and visual QC.
-8. Approved safe preview render only after explicit one-time approval.
+4. Limb controller with IK/FK blending and direct-child validation. (implemented; unit-tested)
+5. Articulation: constraints, multi-limb coordination and drawing/deformation adapters.
+6. Character artwork/parts and masks; clean line preservation.
+7. Animation polish: anticipation, spacing, arcs, overlap, smear/impact drawings.
+8. Integration with Manga FX graph and visual QC.
+9. Approved safe preview render only after explicit one-time approval.
 
 ## Non-goals for this milestone
 - No automatic Blender install or launch.
