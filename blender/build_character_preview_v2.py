@@ -207,9 +207,12 @@ def configure_camera_and_scene(scene):
     scene.view_settings.view_transform = "Standard"
     scene.world.color = (0.025, 0.032, 0.065)
     # Use the engine name supported by this Blender build.
+    available_engines = {
+        item.identifier
+        for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+    }
     scene.render.engine = ("BLENDER_EEVEE_NEXT"
-                           if "BLENDER_EEVEE_NEXT" in
-                           bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+                           if "BLENDER_EEVEE_NEXT" in available_engines
                            else "BLENDER_EEVEE")
     bpy.ops.object.camera_add(location=(0.0, 0.45, 5.0))
     camera = bpy.context.object
