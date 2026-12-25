@@ -7,10 +7,8 @@ from engine.media.tracking_layers import analyze_motion_layers
 class TrackingLayerTests(unittest.TestCase):
     def test_separates_independent_motion_from_dominant_affine_motion(self):
         frames, points = 6, 24
-        base = np.stack([
-            np.linspace(80, 900, points),
-            np.linspace(60, 500, points),
-        ], axis=1).astype(np.float32)
+        gx, gy = np.meshgrid(np.linspace(80, 900, 6), np.linspace(60, 500, 4))
+        base = np.column_stack([gx.ravel(), gy.ravel()]).astype(np.float32)
         tracks = np.empty((frames, points, 2), dtype=np.float32)
         for t in range(frames):
             tracks[t] = base + np.array([2.0 * t, 1.0 * t], dtype=np.float32)
