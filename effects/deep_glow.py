@@ -18,15 +18,23 @@ def pool(a):
     return (a[::2,::2]+a[1::2,::2]+a[::2,1::2]+a[1::2,1::2])*.25
 
 def blur(a,r):
+    """Symmetric edge-padded box blur, applied horizontally and vertically twice."""
     if r<=0:
         return a
     size=2*r+1
     for _ in range(2):
         for axis in (1,0):
             pad=[(0,0),(0,0)]
-            pad[axis]=(r+1,r)
-            b=np.pad(a,pad,mode="edge").cumsum(axis,dtype="d")
-            a=((b[:,size:]-b[:,:-size]) if axis else (b[size:]-b[:-size]))/size
+            pad[axis]=(r,r)
+            padded=np.pad(a,pad,mode="edge")
+            prefix=np.cumsum(padded,axis=axis,dtype=np.float64)
+            zero_shape=list(prefix.shape)
+            zero_shape[axis]=1
+            prefix=np.concatenate((np.zeros(zero_shape,dtype=np.float64),prefix),axis=axis)
+            if axis==0:
+                a=(prefix[size:]-prefix[:-size])/size
+            else:
+                a=(prefix[:,size:]-prefix[:,:-size])/size
     return a.astype("f")
 
 def bright(rgb,threshold):
