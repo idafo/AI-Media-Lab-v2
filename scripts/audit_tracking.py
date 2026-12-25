@@ -1,0 +1,259 @@
+"""Universal CoTracker3 point-tracking audit for arbitrary video files.
+
+This is a tracking-only diagnostic stage. It does NOT create segmentation masks.
+It samples videos at a configurable rate, tracks a generic image-wide point grid,
+and exports JSON metrics plus visual previews for human inspection.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+
+from engine.media.tracking import make_grid_queries, summarize_tracks
+
+
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mpg", ".mpeg"}
+
+
+def safe_name(path: Path) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", path.stem)[:80] or "video"
+
+
+def discover_videos(root: Path) -> list[Path]:
+    if root.is_file():
+        if root.suffix.lower() not in VIDEO_EXTS:
+            raise ValueError(f"Unsupported video extension: {root.suffix}")
+        return [root]
+    if not root.is_dir():
+        raise FileNotFoundError(f"Input path does not exist: {root}")
+    return sorted(p for p in root.rglob("*")
+                  if p.is_file() and p.suffix.lower() in VIDEO_EXTS)
+
+
+def decode_samples(path: Path, target_fps: float, max_side: int):
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open video: {path}")
+    source_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+    source_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    source_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    if source_fps <= 0 or source_w <= 0 or source_h <= 0:
+        cap.release()
+        raise RuntimeError(f"Invalid video metadata: {path}")
+
+    scale = min(1.0, max_side / float(max(source_w, source_h)))
+    work_w = max(16, int(round(source_w * scale)))
+    work_h = max(16, int(round(source_h * scale)))
+    stride = max(1, int(round(source_fps / target_fps)))
+    frames, times = [], []
+    frame_idx = 0
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        if frame_idx % stride == 0:
+            if (work_w, work_h) != (source_w, source_h):
+                frame = cv2.resize(frame, (work_w, work_h), interpolation=cv2.INTER_AREA)
+            frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            times.append(frame_idx / source_fps)
+        frame_idx += 1
+    cap.release()
+    if len(frames) < 2:
+        raise RuntimeError("Video produced fewer than two sampled frames")
+    actual_fps = source_fps / stride
+    return (np.stack(frames), np.asarray(times, dtype=np.float32), {
+        "source_width": source_w, "source_height": source_h,
+        "source_fps": source_fps, "source_frame_count": frame_count,
+        "working_width": work_w, "working_height": work_h,
+        "scale_x": work_w / source_w, "scale_y": work_h / source_h,
+        "sample_fps": actual_fps, "sampled_frames": len(frames),
+        "duration_seconds": (frame_count / source_fps if frame_count else float(times[-1])),
+    })
+
+
+def make_preview(frames, windows, output_path: Path, tile_w: int = 480):
+    """Create a contact sheet with point trails over several time positions."""
+    height, width = frames.shape[1:3]
+    tile_h = max(1, int(round(tile_w * height / width)))
+    chosen = sorted(set([0, len(frames)//4, len(frames)//2,
+                         (3*len(frames))//4, len(frames)-1]))
+    canvas = np.zeros((len(chosen) * (tile_h + 28), tile_w, 3), dtype=np.uint8)
+    for row, frame_idx in enumerate(chosen):
+        image = cv2.resize(frames[frame_idx], (tile_w, tile_h),
+                           interpolation=cv2.INTER_AREA).copy()
+        # Find the window covering this sampled frame.
+        selected = next((w for w in windows
+                         if w["start_frame"] <= frame_idx < w["end_frame"]), None)
+        if selected and selected.get("tracks") is not None:
+            local_idx = frame_idx - selected["start_frame"]
+            tracks = selected["tracks"]
+            visible = selected["visibility"]
+            pts = tracks[local_idx]
+            flags = visible[local_idx]
+            for point_idx, (x, y) in enumerate(pts):
+                if not flags[point_idx]:
+                    continue
+                px = int(round(x * tile_w / width))
+                py = int(round(y * tile_h / height))
+                # Short trails make drift and track swaps easier to inspect.
+                start = max(0, local_idx - 5)
+                trail = tracks[start:local_idx + 1, point_idx]
+                trail_flags = visible[start:local_idx + 1, point_idx]
+                previous = None
+                for pos, is_visible in zip(trail, trail_flags):
+                    if not is_visible:
+                        previous = None
+                        continue
+                    q = (int(round(pos[0] * tile_w / width)),
+                         int(round(pos[1] * tile_h / height)))
+                    if previous is not None:
+                        cv2.line(image, previous, q, (255, 220, 40), 1, cv2.LINE_AA)
+                    previous = q
+                cv2.circle(image, (px, py), 2, (30, 240, 80), -1, cv2.LINE_AA)
+        y0 = row * (tile_h + 28)
+        canvas[y0:y0 + tile_h] = image
+        cv2.putText(canvas, f"t={frame_idx}", (8, y0 + tile_h + 19),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (245, 245, 245), 1, cv2.LINE_AA)
+    cv2.imwrite(str(output_path), cv2.cvtColor(canvas, cv2.COLOR_RGB2BGR))
+
+
+def load_model(device: str):
+    # Official CoTracker3 offline pretrained model. torch.hub caches weights.
+    model = torch.hub.load("facebookresearch/co-tracker", "cotracker3_offline")
+    model = model.to(device).eval()
+    return model
+
+
+def track_video(model, frames, times, *, grid_size: int, window_frames: int,
+                overlap: int, device: str):
+    total = len(frames)
+    height, width = frames.shape[1:3]
+    queries_np = make_grid_queries(width, height, grid_size=grid_size)
+    queries_base = torch.from_numpy(queries_np).to(device=device, dtype=torch.float32)
+    windows = []
+    start = 0
+    while start < total - 1:
+        end = min(total, start + window_frames)
+        if end - start < 2:
+            break
+        clip = torch.from_numpy(frames[start:end]).to(device=device)
+        video = clip.permute(0, 3, 1, 2).unsqueeze(0).float()
+        queries = queries_base.unsqueeze(0)
+        with torch.inference_mode():
+            pred_tracks, pred_visibility = model(video, queries=queries)
+        tracks = pred_tracks[0].detach().float().cpu().numpy()
+        visibility = pred_visibility[0].detach().float().cpu().numpy()
+        quality = summarize_tracks(tracks, visibility)
+        windows.append({
+            "start_frame": start, "end_frame": end,
+            "start_time": float(times[start]), "end_time": float(times[end - 1]),
+            "quality": quality.to_dict(),
+            # Kept in memory for preview; omitted from JSON for compactness.
+            "tracks": tracks, "visibility": visibility > 0.5,
+        })
+        if end >= total:
+            break
+        start = end - overlap
+    return windows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", help="A video file or a directory searched recursively")
+    parser.add_argument("--output", default="work/tracking_audit")
+    parser.add_argument("--sample-fps", type=float, default=4.0)
+    parser.add_argument("--max-side", type=int, default=960,
+                        help="Inference working size; source resolution is preserved in metadata")
+    parser.add_argument("--grid-size", type=int, default=20,
+                        help="Automatic image-wide query grid: N x N points")
+    parser.add_argument("--window-frames", type=int, default=24)
+    parser.add_argument("--overlap", type=int, default=4)
+    parser.add_argument("--max-videos", type=int, default=0,
+                        help="Optional limit for a smoke test; 0 means all videos")
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    args = parser.parse_args()
+
+    if args.sample_fps <= 0 or args.max_side < 64 or args.grid_size < 2:
+        parser.error("sample-fps must be positive, max-side >= 64, grid-size >= 2")
+    if args.window_frames < 2 or not 0 <= args.overlap < args.window_frames - 1:
+        parser.error("overlap must be >= 0 and smaller than window-frames - 1")
+
+    root = Path(args.input).expanduser().resolve()
+    videos = discover_videos(root)
+    if args.max_videos:
+        videos = videos[:args.max_videos]
+    if not videos:
+        parser.error(f"No supported videos found under: {root}")
+
+    output = Path(args.output).expanduser().resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    device = torch.device(args.device)
+    print(f"Device: {device}; videos: {len(videos)}")
+    model = load_model(str(device))
+
+    manifest = {
+        "engine": "AI Media Lab Universal Tracking Audit",
+        "engine_version": "0.1.0",
+        "tracker": "facebookresearch/co-tracker:cotracker3_offline",
+        "device": str(device),
+        "settings": {
+            "sample_fps": args.sample_fps, "max_side": args.max_side,
+            "grid_size": args.grid_size, "window_frames": args.window_frames,
+            "overlap": args.overlap,
+        },
+        "videos": [],
+    }
+
+    for index, path in enumerate(videos, 1):
+        print(f"[{index}/{len(videos)}] {path.name}")
+        record = {"source_file": str(path), "status": "ok"}
+        try:
+            frames, times, metadata = decode_samples(path, args.sample_fps, args.max_side)
+            windows = track_video(
+                model, frames, times, grid_size=args.grid_size,
+                window_frames=args.window_frames, overlap=args.overlap,
+                device=str(device),
+            )
+            record.update(metadata)
+            record["windows"] = [
+                {k: v for k, v in w.items() if k not in ("tracks", "visibility")}
+                for w in windows
+            ]
+            q = [w["quality"] for w in windows]
+            record["summary"] = {
+                "window_count": len(q),
+                "mean_visible_ratio": float(np.mean([x["visible_ratio"] for x in q])),
+                "min_visible_ratio": float(np.min([x["visible_ratio"] for x in q])),
+                "mean_surviving_points_ratio": float(np.mean(
+                    [x["surviving_points_ratio"] for x in q])),
+                "all_windows_valid": bool(all(x["valid"] for x in q)),
+            }
+            preview = output / f"{safe_name(path)}_tracking_preview.jpg"
+            make_preview(frames, windows, preview)
+            record["preview_file"] = str(preview)
+        except Exception as exc:
+            record["status"] = "error"
+            record["error"] = f"{type(exc).__name__}: {exc}"
+            print(f"  ERROR: {record['error']}", file=sys.stderr)
+        manifest["videos"].append(record)
+
+    manifest_path = output / "tracking_audit.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                             encoding="utf-8")
+    ok = sum(v["status"] == "ok" for v in manifest["videos"])
+    print(f"Tracking audit complete: {ok}/{len(videos)} videos")
+    print(f"Manifest: {manifest_path}")
+    print(f"Previews: {output}")
+
+
+if __name__ == "__main__":
+    main()
