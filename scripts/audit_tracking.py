@@ -18,8 +18,10 @@ import numpy as np
 import torch
 
 from engine.media.tracking import (
-    make_grid_queries, select_replenishment_queries,
-    summarize_track_lifetimes, summarize_tracks,
+    make_grid_queries, summarize_track_lifetimes, summarize_tracks,
+)
+from engine.media.tracking_sampling import (
+    adaptive_feature_queries, recover_queries_at_window_start,
 )
 from engine.media.tracking_layers import analyze_motion_layers
 
@@ -235,29 +237,32 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
         clip = torch.from_numpy(frames[start:end]).to(device=device)
         video = clip.permute(0, 3, 1, 2).unsqueeze(0).float()
         if previous is None:
+            # First window: seed on trackable image structure, with grid anchors
+            # as a fallback for low-texture areas.
+            queries = adaptive_feature_queries(
+                frames[start], target_points, grid_size=grid_size
+            )
+            if len(queries) == 0:
+                queries = make_grid_queries(width, height, grid_size=grid_size)
+            query_tensor = torch.from_numpy(queries).to(device=device).unsqueeze(0)
             with torch.inference_mode():
-                pred_tracks, pred_visibility = model(video, grid_size=grid_size)
-            track_ids = np.arange(next_track_id, next_track_id + pred_tracks.shape[2],
+                pred_tracks, pred_visibility = model(video, queries=query_tensor)
+            track_ids = np.arange(next_track_id, next_track_id + len(queries),
                                   dtype=np.int64)
             next_track_id += len(track_ids)
         else:
-            # Continue the exact point identities from the overlap frame instead
-            # of reseeding a fresh grid on every window.
+            # Keep identities through short occlusions: extrapolate from the last
+            # visible observations at/before the overlap frame, rather than
+            # dropping every point that happens to be invisible on one frame.
             previous_local = start - int(previous["start_frame"])
-            previous_xy = previous["tracks"][previous_local]
-            previous_visible = previous["visibility"][previous_local]
-            inside = (
-                (previous_xy[:, 0] >= 0) & (previous_xy[:, 0] < width) &
-                (previous_xy[:, 1] >= 0) & (previous_xy[:, 1] < height)
+            carry_xy, carry_idx = recover_queries_at_window_start(
+                previous["tracks"], previous["visibility"], previous_local,
+                width, height, max_occlusion_gap=min(2, overlap),
             )
-            carry_idx = np.flatnonzero(previous_visible & inside)
-            carry_xy = previous_xy[carry_idx]
             carry_ids = previous["track_ids"][carry_idx]
-            replenish = select_replenishment_queries(
-                width, height, carry_xy,
-                max(0, target_points - len(carry_idx)),
-                grid_size=grid_size,
-                min_distance=max(12.0, min(width, height) / (grid_size * 2.5)),
+            replenish = adaptive_feature_queries(
+                frames[start], max(0, target_points - len(carry_idx)),
+                existing_xy=carry_xy, grid_size=grid_size,
             )
             queries = np.concatenate([
                 np.column_stack([np.zeros(len(carry_xy), dtype=np.float32), carry_xy]),
@@ -399,6 +404,8 @@ def main():
             "overlap": args.overlap,
             "persistent_track_ids": True,
             "replenish_lost_points": True,
+            "query_strategy": "Shi-Tomasi feature points + spatial grid fallback",
+            "occlusion_recovery": "last-visible velocity extrapolation; max 2 sampled frames",
         },
         "videos": [],
     }
