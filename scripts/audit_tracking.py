@@ -170,7 +170,8 @@ def detect_scene_cuts(frames: np.ndarray, threshold: float = 0.45,
 
 def track_video_by_shots(model, frames, times, *, grid_size: int,
                          window_frames: int, overlap: int, device: str,
-                         cut_threshold: float):
+                         cut_threshold: float, scale_x: float = 1.0,
+                          scale_y: float = 1.0):
     """Split at hard cuts, then track independently inside each shot."""
     cuts = detect_scene_cuts(frames, threshold=cut_threshold)
     for item in cuts:
@@ -424,6 +425,7 @@ def main():
                         model, frames, times, grid_size=args.grid_size,
                         window_frames=args.window_frames, overlap=args.overlap,
                         device=str(device), cut_threshold=args.cut_threshold,
+                        scale_x=metadata["scale_x"], scale_y=metadata["scale_y"],
                     )
                     metadata["requested_max_side"] = args.max_side
                     metadata["effective_max_side"] = working_side
