@@ -126,6 +126,77 @@ def make_preview(frames, windows, output_path: Path, tile_w: int = 480):
     cv2.imwrite(str(output_path), cv2.cvtColor(canvas, cv2.COLOR_RGB2BGR))
 
 
+def detect_scene_cuts(frames: np.ndarray, threshold: float = 0.45,
+                      min_gap: int = 2) -> list[dict]:
+    """Detect likely hard cuts from adjacent sampled frames.
+
+    This is deliberately a shot-boundary safeguard, not a semantic classifier.
+    CoTracker must never be asked to preserve point identity across a hard cut.
+    """
+    cuts = []
+    previous_cut = -min_gap
+    for idx in range(1, len(frames)):
+        prev = cv2.cvtColor(frames[idx - 1], cv2.COLOR_RGB2HSV)
+        curr = cv2.cvtColor(frames[idx], cv2.COLOR_RGB2HSV)
+        hist_prev = cv2.calcHist([prev], [0, 1], None, [32, 32],
+                                 [0, 180, 0, 256])
+        hist_curr = cv2.calcHist([curr], [0, 1], None, [32, 32],
+                                 [0, 180, 0, 256])
+        cv2.normalize(hist_prev, hist_prev)
+        cv2.normalize(hist_curr, hist_curr)
+        hist_distance = float(cv2.compareHist(
+            hist_prev, hist_curr, cv2.HISTCMP_BHATTACHARYYA
+        ))
+        mean_abs = float(np.mean(np.abs(
+            frames[idx].astype(np.float32) -
+            frames[idx - 1].astype(np.float32)
+        )))
+        score = 0.70 * hist_distance + 0.30 * min(mean_abs / 96.0, 1.0)
+        if score >= threshold and idx - previous_cut >= min_gap:
+            cuts.append({
+                "frame": int(idx),
+                "time": float(idx),
+                "score": score,
+                "hist_distance": hist_distance,
+                "mean_abs_diff": mean_abs,
+            })
+            previous_cut = idx
+    return cuts
+
+
+def track_video_by_shots(model, frames, times, *, grid_size: int,
+                         window_frames: int, overlap: int, device: str,
+                         cut_threshold: float):
+    """Split at hard cuts, then track independently inside each shot."""
+    cuts = detect_scene_cuts(frames, threshold=cut_threshold)
+    boundaries = [0] + [item["frame"] for item in cuts] + [len(frames)]
+    all_windows = []
+    shots = []
+    for shot_id, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:]), 1):
+        if end - start < 2:
+            continue
+        shot_windows = track_video(
+            model, frames[start:end], times[start:end],
+            grid_size=grid_size, window_frames=window_frames,
+            overlap=overlap, device=device,
+        )
+        for window in shot_windows:
+            window["start_frame"] += start
+            window["end_frame"] += start
+            window["shot_id"] = shot_id
+        all_windows.extend(shot_windows)
+        shots.append({
+            "shot_id": shot_id,
+            "start_frame": int(start),
+            "end_frame": int(end),
+            "start_time": float(times[start]),
+            "end_time": float(times[end - 1]),
+            "sampled_frames": int(end - start),
+            "window_count": len(shot_windows),
+        })
+    return all_windows, shots, cuts
+
+
 def load_model(device: str):
     # Official CoTracker3 offline pretrained model. torch.hub caches weights.
     model = torch.hub.load("facebookresearch/co-tracker", "cotracker3_offline")
@@ -176,6 +247,8 @@ def main():
                         help="Automatic image-wide query grid: N x N points")
     parser.add_argument("--window-frames", type=int, default=24)
     parser.add_argument("--overlap", type=int, default=4)
+    parser.add_argument("--cut-threshold", type=float, default=0.45,
+                        help="Hard-cut detection threshold; lower values split more aggressively")
     parser.add_argument("--max-videos", type=int, default=0,
                         help="Optional limit for a smoke test; 0 means all videos")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -217,12 +290,14 @@ def main():
         record = {"source_file": str(path), "status": "ok"}
         try:
             frames, times, metadata = decode_samples(path, args.sample_fps, args.max_side)
-            windows = track_video(
+            windows, shots, cuts = track_video_by_shots(
                 model, frames, times, grid_size=args.grid_size,
                 window_frames=args.window_frames, overlap=args.overlap,
-                device=str(device),
+                device=str(device), cut_threshold=args.cut_threshold,
             )
             record.update(metadata)
+            record["scene_cuts"] = cuts
+            record["shots"] = shots
             record["windows"] = [
                 {k: v for k, v in w.items() if k not in ("tracks", "visibility")}
                 for w in windows
