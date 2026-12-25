@@ -158,5 +158,30 @@ class GraphTests(unittest.TestCase):
         self.assertLessEqual(module._radial_geometry.cache_info().currsize, 2)
 
 
+    def test_deep_glow_opencv_final_resize_matches_numpy(self):
+        import effects.deep_glow as module
+        if module._cv2 is None:
+            self.skipTest("OpenCV is not installed")
+        rng = np.random.default_rng(42)
+        halo = rng.random((17, 25), dtype=np.float32)
+        color = (1.0, .68, .34)
+        expected = module.tint(module.resize(halo, (32, 48)), color, 1.15)
+        actual = module._resize_and_tint(halo, (32, 48), color, 1.15)
+        np.testing.assert_allclose(actual, expected, atol=1e-6, rtol=0)
+        self.assertTrue(np.isfinite(actual).all())
+
+    def test_deep_glow_numpy_fallback_is_available(self):
+        import effects.deep_glow as module
+        original = module._cv2
+        try:
+            module._cv2 = None
+            halo = np.full((9, 13), .4, dtype=np.float32)
+            actual = module._resize_and_tint(halo, (18, 26), (1, .68, .34), 1.0)
+            self.assertEqual(actual.shape, (18, 26, 3))
+            self.assertTrue(np.isfinite(actual).all())
+        finally:
+            module._cv2 = original
+
+
 if __name__ == "__main__":
     unittest.main()
