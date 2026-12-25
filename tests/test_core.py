@@ -265,5 +265,42 @@ class GraphTests(unittest.TestCase):
                 self.assertTrue(np.isfinite(actual).all())
 
 
+    def test_blur_opencv_matches_numpy(self):
+        import effects.deep_glow as module
+        if module._cv2 is None:
+            self.skipTest("OpenCV is not installed")
+        rng = np.random.default_rng(20261224)
+        for shape in ((9, 13), (32, 48), (5, 7)):
+            field = rng.random(shape, dtype=np.float32)
+            for radius in (1, 2, 4):
+                with self.subTest(shape=shape, radius=radius):
+                    expected = module.blur(field.copy(), radius, backend="numpy")
+                    actual = module.blur(field.copy(), radius, backend="opencv")
+                    np.testing.assert_allclose(actual, expected, atol=2e-6, rtol=0)
+                    self.assertEqual(actual.dtype, np.float32)
+                    self.assertTrue(np.isfinite(actual).all())
+
+    def test_blur_auto_uses_validated_backend(self):
+        import effects.deep_glow as module
+        rng = np.random.default_rng(12)
+        field = rng.random((17, 25), dtype=np.float32)
+        auto = module.blur(field.copy(), 2, backend="auto")
+        selected = "opencv" if module._cv2 is not None else "numpy"
+        expected = module.blur(field.copy(), 2, backend=selected)
+        np.testing.assert_array_equal(auto, expected)
+
+    def test_blur_numpy_fallback_when_opencv_unavailable(self):
+        import effects.deep_glow as module
+        original = module._cv2
+        try:
+            module._cv2 = None
+            field = np.full((9, 13), .37, dtype=np.float32)
+            actual = module.blur(field, 2, backend="auto")
+            np.testing.assert_allclose(actual, field, atol=1e-6)
+            self.assertEqual(actual.dtype, np.float32)
+        finally:
+            module._cv2 = original
+
+
 if __name__ == "__main__":
     unittest.main()
