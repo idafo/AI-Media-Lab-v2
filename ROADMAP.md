@@ -17,7 +17,7 @@
 - [ ] PTS-aware media inventory, metadata and reproducible source hashes.
 - [ ] Shot/scene segmentation and visual contact sheets.
 - [ ] Motion/action analysis and tracking.
-- [ ] Audio waveform, onset and measured beat/phrase map.
+- [x] Audio waveform, spectral-flux onset candidates, tempo hypotheses, beat grid and coarse energy summaries (initial CPU implementation; requires real-track validation).
 
 ## Phase 3 — intelligent editing engine
 - [x] Initial PTS-aware timeline data model and serialization.
