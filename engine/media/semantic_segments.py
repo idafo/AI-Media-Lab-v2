@@ -15,6 +15,7 @@ class SemanticSegment:
     label: str
     mean_score: float
     frame_count: int
+    is_short: bool
     alternatives: tuple[tuple[str, float], ...]
 
     def to_dict(self):
@@ -32,7 +33,7 @@ def _smooth_scores(scores: np.ndarray, radius: int) -> np.ndarray:
 
 def group_semantic_segments(sample_times, categories, scores, radius: int = 1,
                             min_frames: int = 2, bridge_gaps: int = 1):
-    """Smooth frame scores and group consecutive winning labels into intervals."""
+    """Smooth scores and group labels; retain short intervals with is_short=True."""
     times = np.asarray(sample_times, dtype=np.float64)
     values = np.asarray(scores, dtype=np.float64)
     labels = tuple(str(x) for x in categories)
@@ -76,8 +77,8 @@ def group_semantic_segments(sample_times, categories, scores, radius: int = 1,
 
     segments = []
     for start, stop in zip(boundaries[:-1], boundaries[1:]):
-        if stop - start < min_frames:
-            continue
+        # Preserve every interval. min_frames marks short candidates instead
+        # of dropping them: brief impacts and flashes may be valuable edit points.
         category_idx = int(winners[start])
         segment_scores = smoothed[start:stop]
         mean_score = float(segment_scores[:, category_idx].mean())
@@ -95,6 +96,7 @@ def group_semantic_segments(sample_times, categories, scores, radius: int = 1,
             label=labels[category_idx],
             mean_score=mean_score,
             frame_count=stop-start,
+            is_short=(stop-start) < min_frames,
             alternatives=alternatives,
         ))
     return tuple(segments)
