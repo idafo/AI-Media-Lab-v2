@@ -74,3 +74,10 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - The prototype uses capsule-shaped body segments and a simple head proxy. It is a rig/animation integration test, not final character artwork.
 - Blender execution is manual and explicit. No Blender install, launch, render or GPU operation is performed by the Python engine.
 - First QC gate: inspect joint pivots, limb orientation, head placement, silhouette continuity and loop timing in Blender before adding detailed artwork or Manga FX.
+
+## Visual Character Preview V2 — artwork pass in progress
+- Added `blender/build_character_preview_v2.py` as a new, non-destructive Blender preview builder; the V1 builder remains available for comparison.
+- V2 replaces the detached capsule-only body with a shaped torso and chest panel, overlapping pelvis/neck/head forms, rounded limb segments, joint caps, hands and feet.
+- Mesh parts are created in bone-local XY with depth on local Z and parented to the corresponding armature bones.
+- The script accepts the same versioned JSON animation manifest and writes a separate `preview_v2.blend`.
+- This is a more coherent proxy-art pass, not finished anime character artwork or proof of final deformation quality. Blender-side visual inspection is still required; Python unit tests do not validate Blender geometry or the rendered silhouette.
