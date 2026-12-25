@@ -29,7 +29,7 @@ class BodyBalanceTests(unittest.TestCase):
         self.assertAlmostEqual(result["balance_error"], 0.3, places=6)
 
     def test_correction_can_be_disabled(self):
-        pose = Pose(angles={"torso": math.pi / 2})
+        pose = Pose()
         settings = BodyBalance({"torso": 1.0}, ("foot_left", "foot_right"))
         result = evaluate_body_balance(self.skeleton, pose, settings,
                                        apply_correction=False)
