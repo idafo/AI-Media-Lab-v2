@@ -89,12 +89,18 @@ def analyze_music(samples: np.ndarray, sample_rate: int, *,
 
     # Autocorrelation of onset envelope; rank tempo hypotheses in requested range.
     centered = flux - (float(np.mean(flux)) if flux.size else 0.0)
-    ac = np.correlate(centered, centered, mode="full")[len(centered)-1:] if len(centered) else np.array([])
+    # FFT autocorrelation avoids quadratic-time np.correlate on long soundtracks.
+    if len(centered) and float(np.max(flux)) > 1e-8:
+        fft_size = 1 << (2 * len(centered) - 1).bit_length()
+        spectrum_flux = np.fft.rfft(centered, n=fft_size)
+        ac = np.fft.irfft(spectrum_flux * np.conjugate(spectrum_flux), n=fft_size)[:len(centered)]
+    else:
+        ac = np.zeros(0, dtype=np.float64)
     frame_rate = sample_rate / hop_size
     lag_lo = max(1, int(math.floor(60.0 * frame_rate / max_bpm)))
     lag_hi = min(len(ac) - 1, int(math.ceil(60.0 * frame_rate / min_bpm)))
     scored = []
-    if lag_hi >= lag_lo and len(ac) > 2:
+    if lag_hi >= lag_lo and len(ac) > 2 and float(np.max(ac[lag_lo:lag_hi+1])) > 1e-8:
         for lag in range(lag_lo, lag_hi + 1):
             bpm_value = 60.0 * frame_rate / lag
             scored.append((float(ac[lag]), bpm_value, lag))
