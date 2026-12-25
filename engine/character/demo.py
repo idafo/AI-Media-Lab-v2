@@ -33,7 +33,7 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
     if not math.isfinite(float(duration_seconds)) or duration_seconds <= 0:
         raise ValueError("duration_seconds must be positive and finite")
     skeleton = build_demo_character()
-    frame_count = int(round(fps * duration_seconds))
+    frame_count = max(1, int(round(fps * duration_seconds)))
     frames = []
     for frame in range(frame_count + 1):
         t = frame / frame_count
