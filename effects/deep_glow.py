@@ -54,10 +54,10 @@ def bright(rgb, threshold):
 
 
 def tint(a, color, gain):
-    """Allocation-conscious RGB tint."""
+    """Single-pass RGB scaling followed by in-place clipping."""
     out = np.empty((*a.shape, 3), dtype=np.float32)
-    np.multiply(a[..., None], np.asarray(color, dtype=np.float32), out=out)
-    np.multiply(out, np.float32(gain), out=out)
+    scale = np.asarray(color, dtype=np.float32) * np.float32(gain)
+    np.multiply(a[..., None], scale, out=out)
     np.clip(out, 0, 1, out=out)
     return out
 
