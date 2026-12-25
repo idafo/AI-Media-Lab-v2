@@ -9,7 +9,7 @@ from fractions import Fraction
 
 from engine.editing import MediaAsset
 
-MEDIA_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".mp3", ".wav", ".flac", ".m4a", ".aac"}
+MEDIA_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
