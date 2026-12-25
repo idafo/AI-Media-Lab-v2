@@ -66,9 +66,9 @@ class VectorPath:
             raise ValueError("shape_id must be a non-empty trimmed string")
         if not isinstance(self.path_data, str) or not self.path_data.strip():
             raise ValueError("path_data must be a non-empty SVG path")
-        if not re.fullmatch(r"[MmLlHhVvCcSsQqTtAaZz0-9eE+.,\\s-]+", self.path_data):
+        if not re.fullmatch(r"[MmLlHhVvCcSsQqTtAaZz0-9eE+.,\s-]+", self.path_data):
             raise ValueError("path_data contains unsupported SVG path syntax")
-        if not re.match(r"\\s*[Mm]", self.path_data):
+        if not re.match(r"\s*[Mm]", self.path_data):
             raise ValueError("SVG path must begin with a move command")
         if self.fill is None and self.stroke is None:
             raise ValueError("path must define a fill or stroke")
