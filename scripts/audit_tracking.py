@@ -21,6 +21,7 @@ from engine.media.tracking import (
     make_grid_queries, select_replenishment_queries,
     summarize_track_lifetimes, summarize_tracks,
 )
+from engine.media.tracking_layers import analyze_motion_layers
 
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mpg", ".mpeg"}
@@ -185,6 +186,7 @@ def track_video_by_shots(model, frames, times, *, grid_size: int,
             model, frames[start:end], times[start:end],
             grid_size=grid_size, window_frames=window_frames,
             overlap=overlap, device=device, track_id_start=next_track_id,
+            scale_x=scale_x, scale_y=scale_y,
         )
         if shot_windows:
             next_track_id = max(
@@ -216,7 +218,8 @@ def load_model(device: str):
 
 
 def track_video(model, frames, times, *, grid_size: int, window_frames: int,
-                overlap: int, device: str, track_id_start: int = 0):
+                overlap: int, device: str, track_id_start: int = 0,
+                scale_x: float = 1.0, scale_y: float = 1.0):
     total = len(frames)
     height, width = frames.shape[1:3]
     windows = []
@@ -279,10 +282,17 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
                 f"Track identity mismatch: {len(track_ids)} IDs for {tracks.shape[1]} tracks"
             )
         quality = summarize_tracks(tracks, visibility)
+        tracks_fhd = tracks.copy()
+        tracks_fhd[..., 0] *= scale_x
+        tracks_fhd[..., 1] *= scale_y
+        motion_layers = analyze_motion_layers(
+            tracks_fhd, visibility, track_ids, ransac_threshold_px=5.0
+        )
         current = {
             "start_frame": start, "end_frame": end,
             "start_time": float(times[start]), "end_time": float(times[end - 1]),
             "quality": quality.to_dict(),
+            "motion_layers": motion_layers,
             "tracks": tracks, "visibility": visibility,
             "track_ids": track_ids,
         }
@@ -379,7 +389,7 @@ def main():
 
     manifest = {
         "engine": "AI Media Lab Universal Tracking Audit",
-        "engine_version": "0.3.0",
+        "engine_version": "0.4.0",
         "tracker": "facebookresearch/co-tracker:cotracker3_offline",
         "device": str(device),
         "settings": {
@@ -448,6 +458,9 @@ def main():
                 "persistent_track_ids": record["track_lifetimes"]["unique_track_ids"],
                 "median_track_lifetime_sec": record["track_lifetimes"]["median_lifetime_sec"],
                 "p90_track_lifetime_sec": record["track_lifetimes"]["p90_lifetime_sec"],
+                "independent_motion_candidates": int(sum(
+                    w["motion_layers"]["independent_motion_candidates"] for w in windows
+                )),
             }
             preview = output / f"{safe_name(path)}_tracking_preview.jpg"
             make_preview(frames, windows, preview)
