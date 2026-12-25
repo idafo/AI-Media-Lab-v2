@@ -37,8 +37,12 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
     frames = []
     for frame in range(frame_count + 1):
         t = frame / frame_count
-        wave = math.sin(2.0 * math.pi * t)
-        breathe = math.sin(2.0 * math.pi * t)
+        # Treat the duplicated terminal frame as phase zero. Trigonometric
+        # functions at 2*pi can leave tiny residuals (e.g. 1e-17), which
+        # break exact manifest loop-closure checks and can cause a seam.
+        phase_t = 0.0 if frame == frame_count else t
+        wave = math.sin(2.0 * math.pi * phase_t)
+        breathe = math.sin(2.0 * math.pi * phase_t)
         pose = Pose(angles={
             "torso": 0.025 * breathe,
             "neck": -0.015 * breathe,
@@ -47,7 +51,7 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
             "left_forearm": 0.0,
             "right_shoulder": 0.0,
             "right_upper_arm": -0.10 + 0.06 * wave,
-            "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * t)) ,
+            "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * phase_t)),
             "left_thigh": 0.025 * wave,
             "right_thigh": -0.025 * wave,
             "left_shin": 0.0,
