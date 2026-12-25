@@ -22,8 +22,12 @@ from engine.media.tracking import (
 )
 from engine.media.tracking_sampling import (
     adaptive_feature_queries, recover_queries_at_window_start,
+    select_stable_carry_points,
 )
 from engine.media.tracking_layers import analyze_motion_layers
+from engine.media.tracking_validation import (
+    transition_metrics, is_hard_cut, forward_backward_consistency,
+)
 
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mpg", ".mpeg"}
@@ -134,37 +138,15 @@ def make_preview(frames, windows, output_path: Path, tile_w: int = 480):
 
 def detect_scene_cuts(frames: np.ndarray, threshold: float = 0.45,
                       min_gap: int = 2) -> list[dict]:
-    """Detect likely hard cuts from adjacent sampled frames.
-
-    This is deliberately a shot-boundary safeguard, not a semantic classifier.
-    CoTracker must never be asked to preserve point identity across a hard cut.
-    """
+    """Conservative hard-cut detection; motion/color change alone is insufficient."""
     cuts = []
     previous_cut = -min_gap
     for idx in range(1, len(frames)):
-        prev = cv2.cvtColor(frames[idx - 1], cv2.COLOR_RGB2HSV)
-        curr = cv2.cvtColor(frames[idx], cv2.COLOR_RGB2HSV)
-        hist_prev = cv2.calcHist([prev], [0, 1], None, [32, 32],
-                                 [0, 180, 0, 256])
-        hist_curr = cv2.calcHist([curr], [0, 1], None, [32, 32],
-                                 [0, 180, 0, 256])
-        cv2.normalize(hist_prev, hist_prev)
-        cv2.normalize(hist_curr, hist_curr)
-        hist_distance = float(cv2.compareHist(
-            hist_prev, hist_curr, cv2.HISTCMP_BHATTACHARYYA
-        ))
-        mean_abs = float(np.mean(np.abs(
-            frames[idx].astype(np.float32) -
-            frames[idx - 1].astype(np.float32)
-        )))
-        score = 0.70 * hist_distance + 0.30 * min(mean_abs / 96.0, 1.0)
-        if score >= threshold and idx - previous_cut >= min_gap:
+        metrics = transition_metrics(frames[idx - 1], frames[idx])
+        if is_hard_cut(metrics, threshold=threshold) and idx - previous_cut >= min_gap:
             cuts.append({
-                "frame": int(idx),
-                "time": float(idx),
-                "score": score,
-                "hist_distance": hist_distance,
-                "mean_abs_diff": mean_abs,
+                "frame": int(idx), "time": float(idx),
+                **metrics, "decision": "hard_cut",
             })
             previous_cut = idx
     return cuts
@@ -173,7 +155,10 @@ def detect_scene_cuts(frames: np.ndarray, threshold: float = 0.45,
 def track_video_by_shots(model, frames, times, *, grid_size: int,
                          window_frames: int, overlap: int, device: str,
                          cut_threshold: float, scale_x: float = 1.0,
-                          scale_y: float = 1.0):
+                         scale_y: float = 1.0, max_occlusion_gap: int = 2,
+                         carry_fraction: float = 0.65,
+                         fb_check_points: int = 64,
+                         fb_threshold_px: float = 12.0):
     """Split at hard cuts, then track independently inside each shot."""
     cuts = detect_scene_cuts(frames, threshold=cut_threshold)
     for item in cuts:
@@ -190,6 +175,10 @@ def track_video_by_shots(model, frames, times, *, grid_size: int,
             grid_size=grid_size, window_frames=window_frames,
             overlap=overlap, device=device, track_id_start=next_track_id,
             scale_x=scale_x, scale_y=scale_y,
+            max_occlusion_gap=max_occlusion_gap,
+            carry_fraction=carry_fraction,
+            fb_check_points=fb_check_points,
+            fb_threshold_px=fb_threshold_px,
         )
         if shot_windows:
             next_track_id = max(
@@ -222,7 +211,9 @@ def load_model(device: str):
 
 def track_video(model, frames, times, *, grid_size: int, window_frames: int,
                 overlap: int, device: str, track_id_start: int = 0,
-                scale_x: float = 1.0, scale_y: float = 1.0):
+                scale_x: float = 1.0, scale_y: float = 1.0,
+                max_occlusion_gap: int = 2, carry_fraction: float = 0.65,
+                fb_check_points: int = 64, fb_threshold_px: float = 12.0):
     total = len(frames)
     height, width = frames.shape[1:3]
     windows = []
@@ -260,8 +251,17 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             previous_local = start - int(previous["start_frame"])
             carry_xy, carry_idx = recover_queries_at_window_start(
                 previous["tracks"], previous["visibility"], previous_local,
-                width, height, max_occlusion_gap=overlap,
+                width, height, max_occlusion_gap=max_occlusion_gap,
             )
+            selected = select_stable_carry_points(
+                previous["tracks"], previous["visibility"], previous_local,
+                carry_idx, carry_xy,
+                max_points=max(0, int(round(target_points * carry_fraction))),
+                recent_window=4,
+                min_distance=max(12.0, min(width, height) / (grid_size * 2.5)),
+            )
+            carry_xy = carry_xy[selected]
+            carry_idx = carry_idx[selected]
             carry_ids = previous["track_ids"][carry_idx]
             carried_count = len(carry_ids)
             replenish = adaptive_feature_queries(
@@ -287,6 +287,38 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
         if visibility.ndim == 3 and visibility.shape[-1] == 1:
             visibility = visibility[..., 0]
         visibility = visibility > 0.5
+        fb_report = None
+        if fb_check_points > 0:
+            candidates = np.flatnonzero(visibility[-1])
+            if len(candidates):
+                take = min(int(fb_check_points), len(candidates))
+                chosen = candidates[np.linspace(0, len(candidates) - 1, take, dtype=int)]
+                reverse_queries = np.column_stack([
+                    np.zeros(take, dtype=np.float32),
+                    tracks[-1, chosen, 0],
+                    tracks[-1, chosen, 1],
+                ])
+                reverse_query_tensor = torch.from_numpy(reverse_queries).to(
+                    device=device
+                ).unsqueeze(0)
+                with torch.inference_mode():
+                    reverse_tracks, reverse_visibility = model(
+                        torch.flip(video, dims=[1]), queries=reverse_query_tensor
+                    )
+                backward_tracks = torch.flip(
+                    reverse_tracks[0].detach().float().cpu(), dims=[0]
+                ).numpy()
+                backward_visibility = torch.flip(
+                    reverse_visibility[0].detach().float().cpu(), dims=[0]
+                ).numpy()
+                if backward_visibility.ndim == 3 and backward_visibility.shape[-1] == 1:
+                    backward_visibility = backward_visibility[..., 0]
+                fb_report = forward_backward_consistency(
+                    tracks[:, chosen], visibility[:, chosen],
+                    backward_tracks, backward_visibility > 0.5,
+                    threshold_px=fb_threshold_px,
+                    min_joint_frames=min(3, len(tracks)),
+                )
         if len(track_ids) != tracks.shape[1]:
             raise RuntimeError(
                 f"Track identity mismatch: {len(track_ids)} IDs for {tracks.shape[1]} tracks"
@@ -309,6 +341,7 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             "new_track_count": int(new_count),
             "carry_ratio": float(carried_count / max(1, len(track_ids))),
             "is_shot_start_window": bool(previous is None),
+            "forward_backward": fb_report,
         }
         windows.append(current)
         previous = current
@@ -378,6 +411,14 @@ def main():
                         help="Shorter windows reduce long-horizon drift; default is 4 seconds at 4 FPS")
     parser.add_argument("--overlap", type=int, default=8,
                         help="Shared frames between windows; default is 2 seconds at 4 FPS")
+    parser.add_argument("--max-occlusion-gap", type=int, default=2,
+                        help="Maximum stale observations allowed when carrying a point; independent of overlap")
+    parser.add_argument("--carry-fraction", type=float, default=0.65,
+                        help="Maximum fraction of target points retained from the previous window")
+    parser.add_argument("--fb-check-points", type=int, default=64,
+                        help="Number of points checked with reverse-time tracking per window; 0 disables")
+    parser.add_argument("--fb-threshold-px", type=float, default=12.0,
+                        help="Forward/backward median disagreement threshold in working pixels")
     parser.add_argument("--cut-threshold", type=float, default=0.45,
                         help="Hard-cut detection threshold; lower values split more aggressively")
     parser.add_argument("--max-videos", type=int, default=0,
@@ -389,6 +430,10 @@ def main():
         parser.error("sample-fps must be positive, max-side >= 64, grid-size >= 2")
     if args.window_frames < 2 or not 0 <= args.overlap < args.window_frames - 1:
         parser.error("overlap must be >= 0 and smaller than window-frames - 1")
+    if args.max_occlusion_gap < 0 or not 0.1 <= args.carry_fraction <= 1.0:
+        parser.error("max-occlusion-gap must be >= 0 and carry-fraction in [0.1,1]")
+    if args.fb_check_points < 0 or args.fb_threshold_px <= 0:
+        parser.error("fb-check-points must be >= 0 and fb-threshold-px positive")
 
     root = Path(args.input).expanduser().resolve()
     videos = discover_videos(root)
@@ -405,7 +450,7 @@ def main():
 
     manifest = {
         "engine": "AI Media Lab Universal Tracking Audit",
-        "engine_version": "0.5.0",
+        "engine_version": "0.6.0",
         "tracker": "facebookresearch/co-tracker:cotracker3_offline",
         "device": str(device),
         "settings": {
@@ -418,6 +463,11 @@ def main():
             "occlusion_recovery": "last-visible velocity extrapolation; bounded by configured window overlap",
             "identity_policy": "preserve IDs within a shot; reset only at detected hard cuts",
             "window_strategy": "16-frame windows with 8-frame overlap by default",
+            "max_occlusion_gap": args.max_occlusion_gap,
+            "carry_fraction": args.carry_fraction,
+            "forward_backward_check_points": args.fb_check_points,
+            "forward_backward_threshold_px": args.fb_threshold_px,
+            "cut_policy": "combined color histogram, grayscale correlation and pixel-change gate",
         },
         "videos": [],
     }
@@ -445,6 +495,10 @@ def main():
                         window_frames=args.window_frames, overlap=args.overlap,
                         device=str(device), cut_threshold=args.cut_threshold,
                         scale_x=metadata["scale_x"], scale_y=metadata["scale_y"],
+                        max_occlusion_gap=args.max_occlusion_gap,
+                        carry_fraction=args.carry_fraction,
+                        fb_check_points=args.fb_check_points,
+                        fb_threshold_px=args.fb_threshold_px,
                     )
                     metadata["requested_max_side"] = args.max_side
                     metadata["effective_max_side"] = working_side
@@ -479,6 +533,20 @@ def main():
                     [w.get("carry_ratio", 0.0) for w in seams]
                 )) if seams else 1.0,
                 "identity_resets_at_hard_cuts": True,
+                "max_occlusion_gap_frames": args.max_occlusion_gap,
+                "carry_fraction_cap": args.carry_fraction,
+            }
+            fb_reports = [w.get("forward_backward") for w in windows
+                          if w.get("forward_backward") is not None]
+            record["forward_backward_summary"] = {
+                "checked_windows": len(fb_reports),
+                "mean_pass_ratio": float(np.mean(
+                    [x["pass_ratio"] for x in fb_reports]
+                )) if fb_reports else None,
+                "median_error_px": float(np.median([
+                    x["median_error_px"] for x in fb_reports
+                    if x["median_error_px"] is not None
+                ])) if any(x["median_error_px"] is not None for x in fb_reports) else None,
             }
             q = [w["quality"] for w in windows]
             record["summary"] = {
