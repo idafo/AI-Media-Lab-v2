@@ -244,5 +244,26 @@ class GraphTests(unittest.TestCase):
             module._cv2 = original
 
 
+    def test_tint_single_pass_matches_reference(self):
+        from effects.deep_glow import tint
+        rng = np.random.default_rng(2026)
+        field = rng.random((31, 47), dtype=np.float32) * 1.4
+        for color, gain in [
+            ((1.0, .68, .34), 1.0),
+            ((.32, .7, 1.0), 1.35),
+            ((1.4, .2, .05), 2.4),
+            ((.5, .5, .5), 0.0),
+        ]:
+            with self.subTest(color=color, gain=gain):
+                reference = np.clip(
+                    (field[..., None] * np.asarray(color, dtype=np.float32))
+                    * np.float32(gain), 0, 1
+                )
+                actual = tint(field, color, gain)
+                np.testing.assert_allclose(actual, reference, atol=1e-7, rtol=0)
+                self.assertEqual(actual.dtype, np.float32)
+                self.assertTrue(np.isfinite(actual).all())
+
+
 if __name__ == "__main__":
     unittest.main()
