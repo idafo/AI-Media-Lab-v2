@@ -118,5 +118,23 @@ class GraphTests(unittest.TestCase):
             compose(self.rgb.astype(np.float32), {"nodes": []}, 0)
 
 
+    def test_turbulence_opencv_matches_numpy_when_available(self):
+        import effects.turbulent_displacement as module
+        if module._cv2 is None:
+            self.skipTest("OpenCV is not installed")
+        base = self.rgb.astype(np.float32) / 255
+        numpy_out = module.turbulence(base, phase=.37, scale=4, strength=.003, seed=13, backend="numpy")
+        cv_out = module.turbulence(base, phase=.37, scale=4, strength=.003, seed=13, backend="opencv")
+        np.testing.assert_allclose(cv_out, numpy_out, atol=2e-6, rtol=0)
+
+    def test_turbulence_auto_backend_matches_selected_backend(self):
+        import effects.turbulent_displacement as module
+        base = self.rgb.astype(np.float32) / 255
+        auto_out = module.turbulence(base, phase=.23, scale=3, strength=.002, seed=5, backend="auto")
+        selected = "opencv" if module._cv2 is not None else "numpy"
+        selected_out = module.turbulence(base, phase=.23, scale=3, strength=.002, seed=5, backend=selected)
+        np.testing.assert_array_equal(auto_out, selected_out)
+
+
 if __name__ == "__main__":
     unittest.main()
