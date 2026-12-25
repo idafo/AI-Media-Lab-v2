@@ -25,10 +25,8 @@ def pool(a):
     return (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) * .25
 
 
-def blur(a, r):
-    """Symmetric edge-padded box blur, applied horizontally and vertically twice."""
-    if r <= 0:
-        return a
+def _blur_numpy(a, r):
+    """Reference symmetric edge-padded box blur."""
     size = 2 * r + 1
     for _ in range(2):
         for axis in (1, 0):
@@ -43,7 +41,40 @@ def blur(a, r):
                 a = (prefix[size:] - prefix[:-size]) / size
             else:
                 a = (prefix[:, size:] - prefix[:, :-size]) / size
-    return a.astype("f")
+    return a.astype(np.float32, copy=False)
+
+
+def _blur_opencv(a, r):
+    """OpenCV equivalent of the reference two-pass separable box blur."""
+    size = 2 * r + 1
+    out = np.asarray(a, dtype=np.float32)
+    for _ in range(2):
+        out = _cv2.boxFilter(
+            out, ddepth=-1, ksize=(size, 1), normalize=True,
+            borderType=_cv2.BORDER_REPLICATE,
+        )
+        out = _cv2.boxFilter(
+            out, ddepth=-1, ksize=(1, size), normalize=True,
+            borderType=_cv2.BORDER_REPLICATE,
+        )
+    return out.astype(np.float32, copy=False)
+
+
+def blur(a, r, backend="auto"):
+    """Symmetric edge-padded box blur; OpenCV when available, NumPy fallback.
+
+    backend may be 'auto', 'opencv', or 'numpy'. The default preserves
+    portability while selecting the validated faster implementation when present.
+    """
+    if r <= 0:
+        return a
+    if backend not in ("auto", "opencv", "numpy"):
+        raise ValueError("backend must be 'auto', 'opencv', or 'numpy'")
+    if backend == "opencv" and _cv2 is None:
+        raise RuntimeError("OpenCV blur backend requested but OpenCV is unavailable")
+    if backend == "numpy" or (backend == "auto" and _cv2 is None):
+        return _blur_numpy(a, r)
+    return _blur_opencv(a, r)
 
 
 def bright(rgb, threshold):
