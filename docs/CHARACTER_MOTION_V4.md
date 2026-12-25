@@ -48,3 +48,12 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - Each leg uses the existing analytic IK/FK limb controller.
 - Planted state is reported only when IK weight is fully enabled and endpoint error is within tolerance.
 - This milestone pins ankle endpoints; foot orientation, heel/toe roll, ground collision and gait phase scheduling remain future work.
+
+
+## Locomotion and coordination v1
+- Deterministic periodic gait phase with stance and swing foot targets.
+- Normalized alternating left/right support weights.
+- Bounded head counter-rotation against torso rotation.
+- Deterministic first-order inertia smoothing for scalar and angular channels.
+- High-level coordinator bundles gait, support weights, head stabilization and optional smoothed pose.
+- This is a procedural motion foundation. It does not yet solve foot contacts against a ground plane, perform full-body physical simulation, or guarantee artistic-quality locomotion.
