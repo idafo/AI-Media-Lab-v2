@@ -2,6 +2,12 @@ import numpy as np
 from engine.graph import register
 from effects.deep_glow import tint,blur,pool,resize
 
+try:
+    import cv2 as _cv2
+except ImportError:
+    _cv2 = None
+
+
 def stroke(field,a,b,width,power):
     h,w=field.shape
     margin=3*width
@@ -18,6 +24,14 @@ def stroke(field,a,b,width,power):
     area=field[top:bottom,left:right]
     np.maximum(area,value,out=area)
 
+
+def _compose_halo(field, halo, color, gain, fused):
+    if fused:
+        np.add(field,halo,out=field)
+        return tint(field,color,gain)
+    return tint(field+halo,color,gain)
+
+
 @register("energy_trails")
 def trail(rgb,path=((.2,.6),(.5,.4),(.8,.5)),progress=.7,tail=.32,width=.004,gain=.9,color=(.32,.7,1)):
     h,w=rgb.shape[:2]
@@ -32,5 +46,13 @@ def trail(rgb,path=((.2,.6),(.5,.4),(.8,.5)),progress=.7,tail=.32,width=.004,gai
         for i,(a,b) in enumerate(zip(line,line[1:])):
             power=1-(progress-times[i+1])/tail
             stroke(field,a,b,max(.5,width*h*power),power)
-    halo=resize(blur(pool(field),max(1,round(width*h))),field.shape)
-    return tint(field+halo,color,gain)
+    small=pool(field)
+    blurred=blur(small,max(1,round(width*h)))
+    if _cv2 is not None:
+        halo=_cv2.resize(blurred,(w,h),interpolation=_cv2.INTER_LINEAR)
+        # Fused composition wins at 720p in the measured CPU benchmark.
+        fused=(h*w >= 1280*720)
+    else:
+        halo=resize(blurred,field.shape)
+        fused=False
+    return _compose_halo(field,halo,color,gain,fused)
