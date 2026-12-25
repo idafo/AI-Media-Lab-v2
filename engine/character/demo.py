@@ -50,7 +50,7 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
             "left_forearm": 0.0,
             "right_shoulder": 0.0,
             "right_upper_arm": -0.10 + 0.06 * wave,
-            "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * t)) ,
+            "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * phase)) ,
             "left_thigh": 0.025 * wave,
             "right_thigh": -0.025 * wave,
             "left_shin": 0.0,
