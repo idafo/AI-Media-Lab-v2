@@ -6,7 +6,15 @@ frames so the five core effects can be inspected together before any AMV render.
 from __future__ import annotations
 
 import json
+import sys
 import time
+from pathlib import Path
+
+# When executed as "python scripts/<file>.py", Python places scripts/ rather
+# than the repository root at sys.path[0]. Add the project root explicitly.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import cv2
 import numpy as np
