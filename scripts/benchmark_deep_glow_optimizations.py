@@ -100,8 +100,8 @@ def run_size(label, width, height):
 
     current_resize_ms, current_resize = median_ms(current_resize_tint)
 
-    def errors(candidate):
-        delta = np.abs(candidate - baseline)
+    def errors(candidate, reference=baseline):
+        delta = np.abs(candidate - reference)
         return {
             "mae": round(float(delta.mean()), 9),
             "max_abs_error": round(float(delta.max()), 9),
@@ -115,7 +115,8 @@ def run_size(label, width, height):
         "optimized_tint_only_ms": round(optimized_tint_ms, 2),
         "current_final_resize_plus_tint_ms": round(current_resize_ms, 2),
         "opencv_final_resize_plus_optimized_tint_ms": round(cv_final_ms, 2),
-        "optimized_tint_error_vs_current_tint": errors(optimized_tint_out),
+        "optimized_tint_error_vs_current_tint": errors(optimized_tint_out, tint_only),
+        "opencv_resize_pipeline_error_vs_current_resize_tint": errors(cv_final, current_resize),
         "opencv_resize_pipeline_error_vs_baseline": errors(cv_final),
         "all_finite": bool(np.isfinite(baseline).all() and np.isfinite(optimized_tint_out).all() and np.isfinite(cv_final).all()),
     }))
