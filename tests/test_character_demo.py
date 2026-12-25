@@ -1,4 +1,5 @@
 import unittest
+import json
 from engine.character.demo import build_demo_character, build_demo_animation
 
 
@@ -13,6 +14,7 @@ class CharacterDemoTests(unittest.TestCase):
         manifest = build_demo_animation(fps=12, duration_seconds=1.0)
         self.assertEqual(manifest["schema"], "ai-media-lab.character-animation.v1")
         self.assertEqual(len(manifest["frames"]), 13)
+        json.dumps(manifest)
         self.assertEqual(manifest["frames"][0]["angles"], manifest["frames"][-1]["angles"])
 
     def test_rejects_invalid_timing(self):
@@ -20,6 +22,7 @@ class CharacterDemoTests(unittest.TestCase):
             build_demo_animation(fps=0)
         with self.assertRaises(ValueError):
             build_demo_animation(duration_seconds=0)
+        self.assertEqual(len(build_demo_animation(fps=1, duration_seconds=0.01)["frames"]), 2)
 
 
 if __name__ == "__main__":
