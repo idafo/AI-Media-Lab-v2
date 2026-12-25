@@ -16,7 +16,8 @@ from .deformation import SkinVertex, deform_vertices
 from .masks import validate_mask, combine_masks, apply_mask
 from .contours import mask_contour
 from .demo import build_demo_character, build_demo_animation
-from .artwork import VectorShape, VectorPath, ArtworkLayer, CharacterArtwork\nfrom .svg_export import artwork_to_svg, export_character_svg
+from .artwork import VectorShape, VectorPath, ArtworkLayer, CharacterArtwork
+from .svg_export import artwork_to_svg, export_character_svg
 
 __all__ = [
     "Bone", "Skeleton", "Pose", "MotionClip", "evaluate_pose", "solve_rig",
@@ -27,5 +28,6 @@ __all__ = [
     "smooth_angles", "evaluate_locomotion", "SkinVertex", "deform_vertices",
     "validate_mask", "combine_masks", "apply_mask", "mask_contour",
     "build_demo_character", "build_demo_animation", "VectorShape",
-    "ArtworkLayer", "CharacterArtwork", "VectorPath",\n    "artwork_to_svg", "export_character_svg",
+    "ArtworkLayer", "CharacterArtwork", "VectorPath",
+    "artwork_to_svg", "export_character_svg",
 ]
