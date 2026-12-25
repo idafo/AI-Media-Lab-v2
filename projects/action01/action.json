@@ -1,0 +1,31 @@
+{
+  "clip":27,
+  "nodes":[
+    {"effect":"saber","mask":"blade",
+     "opacity":{"keys":[[71,0],[72,0.54],[73,0.74],[74,0.43],[75,0.22],[76,0]]},
+     "params":{"path":{"keys":[
+       [72,[[0.64,0.202],[0.71,0.194],[0.81,0.190],[0.90,0.187]],"hold"],
+       [74,[[0.071,0.310],[0.136,0.268],[0.215,0.243],[0.30,0.236]]]]},
+       "color":[1,0.64,0.21],"width":0.003,"halo":0.008,"gain":0.92}},
+    {"effect":"dark_hit","mode":"normal","mask":"blade",
+     "opacity":{"keys":[[72,0],[73,0.28],[74,0.70],[75,0.17],[76,0]]},
+     "params":{"dx":0.024,"dy":-0.002,"mix":0.49,"contrast":1}},
+    {"effect":"dark_hit","mode":"normal","mask":"release",
+     "opacity":{"keys":[[77,0],[78,0.62],[79,0.29],[80,0]]},
+     "params":{"dx":-0.019,"dy":0.004,"mix":0.5,"contrast":1}},
+    {"effect":"dark_hit","mode":"normal",
+     "opacity":{"keys":[[79,0],[80,1],[81,0]]},
+     "params":{"contrast":1.22,"mix":0}},
+    {"effect":"procedural_particles","mask":"release",
+     "opacity":{"keys":[[78,0],[79,0.48],[80,0.91,[0.22,0.6,0.46,1]],[88,0]]},
+     "params":{"source":[0.58,0.61],"velocity":[1.46,-0.53],"spread":0.44,
+       "gravity":1.14,"lifetime":0.44,"seed":27,"size":0.0017,"count":18,
+       "time":{"keys":[[78,0],[90,0.5]]},"color":[1,0.58,0.16],"gain":1}},
+    {"effect":"dark_hit","mode":"normal",
+     "opacity":{"keys":[[96,0],[97,0.22],[98,0.82],[99,0.26],[100,0]]},
+     "params":{"dx":-0.018,"dy":-0.009,"mix":0.52,"contrast":1}},
+    {"effect":"dark_hit","mode":"normal",
+     "opacity":{"keys":[[99,0],[100,0.84],[101,0]]},
+     "params":{"contrast":1.18,"mix":0}}
+  ]
+}
