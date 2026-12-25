@@ -26,7 +26,7 @@ class OpticalFlowTests(unittest.TestCase):
             frame[16:40, 16+shift:40+shift] = 255
             frames.append(frame)
         result = analyze_optical_flow(np.stack(frames), 4.0)
-        self.assertGreater(max(result.camera_speed), 0.0)
+        self.assertGreater(max(result.local_motion_p90), 0.0)
         self.assertEqual(len(result.camera_speed), 2)
 
     def test_rejects_invalid_input(self):
