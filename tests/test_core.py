@@ -220,5 +220,29 @@ class GraphTests(unittest.TestCase):
             module._cv2 = original
 
 
+    def test_particles_opencv_resize_matches_numpy(self):
+        import effects.procedural_particles as module
+        if module._cv2 is None:
+            self.skipTest("OpenCV is not installed")
+        rng = np.random.default_rng(19)
+        halo = rng.random((20, 32), dtype=np.float32)
+        expected = module.resize(halo, (40, 64))
+        actual = module._resize_halo(halo, (40, 64))
+        np.testing.assert_allclose(actual, expected, atol=2e-6, rtol=0)
+        self.assertTrue(np.isfinite(actual).all())
+
+    def test_particles_numpy_fallback_is_available(self):
+        import effects.procedural_particles as module
+        original = module._cv2
+        try:
+            module._cv2 = None
+            base = np.zeros((40, 64, 3), dtype=np.float32)
+            out = module.sparks(base, count=8, seed=3)
+            self.assertEqual(out.shape, base.shape)
+            self.assertTrue(np.isfinite(out).all())
+        finally:
+            module._cv2 = original
+
+
 if __name__ == "__main__":
     unittest.main()
