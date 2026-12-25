@@ -308,6 +308,7 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             "carried_track_count": int(carried_count),
             "new_track_count": int(new_count),
             "carry_ratio": float(carried_count / max(1, len(track_ids))),
+            "is_shot_start_window": bool(previous is None),
         }
         windows.append(current)
         previous = current
@@ -467,7 +468,7 @@ def main():
                 for w in windows
             ]
             record["track_lifetimes"] = summarize_track_lifetimes(windows, times)
-            seams = [w for w in windows if int(w["start_frame"]) > 0]
+            seams = [w for w in windows if not w.get("is_shot_start_window", False)]
             carried_total = int(sum(w.get("carried_track_count", 0) for w in seams))
             new_total = int(sum(w.get("new_track_count", 0) for w in seams))
             record["track_identity"] = {
