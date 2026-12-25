@@ -287,6 +287,10 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
         if visibility.ndim == 3 and visibility.shape[-1] == 1:
             visibility = visibility[..., 0]
         visibility = visibility > 0.5
+        # Release forward GPU outputs before the reverse-time validation pass.
+        del pred_tracks, pred_visibility
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         fb_report = None
         if fb_check_points > 0:
             candidates = np.flatnonzero(visibility[-1])
