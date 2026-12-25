@@ -15,6 +15,7 @@ from .coordinator import evaluate_locomotion
 from .deformation import SkinVertex, deform_vertices
 from .masks import validate_mask, combine_masks, apply_mask
 from .contours import mask_contour
+from .demo import build_demo_character, build_demo_animation
 
 __all__ = [
     "Bone", "Skeleton", "Pose", "MotionClip", "evaluate_pose", "solve_rig",
@@ -24,4 +25,5 @@ __all__ = [
     "evaluate_weight_transfer", "stabilize_head", "smooth_channel",
     "smooth_angles", "evaluate_locomotion", "SkinVertex", "deform_vertices",
     "validate_mask", "combine_masks", "apply_mask", "mask_contour",
+    "build_demo_character", "build_demo_animation",
 ]
