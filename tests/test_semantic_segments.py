@@ -29,6 +29,25 @@ class SemanticSegmentTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].label, "environment")
 
+    def test_short_segments_are_preserved_and_flagged(self):
+        times = [0.0, 0.5, 1.0, 1.5]
+        categories = ["environment", "impact"]
+        scores = np.array([
+            [0.9, 0.1],
+            [0.1, 0.9],
+            [0.9, 0.1],
+            [0.9, 0.1],
+        ])
+        result = group_semantic_segments(
+            times, categories, scores, radius=0, min_frames=2, bridge_gaps=0
+        )
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0].label, "environment")
+        self.assertEqual(result[0].frame_count, 1)
+        self.assertTrue(result[0].is_short)
+        self.assertEqual(result[1].frame_count, 3)
+        self.assertFalse(result[1].is_short)
+
     def test_rejects_non_monotonic_times_and_bad_shape(self):
         with self.assertRaises(ValueError):
             group_semantic_segments([0, 1, 1], ["a"], np.ones((3, 1)))
