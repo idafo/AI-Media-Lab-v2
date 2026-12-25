@@ -32,6 +32,38 @@ class TrackingCoreTests(unittest.TestCase):
         self.assertFalse(result.valid)
         self.assertLess(result.visible_ratio, 0.55)
 
+    def test_query_validation(self):
+        from engine.media.tracking import make_query_tensor
+        q = make_query_tensor(np.array([[0, 10, 20]], dtype=np.float32))
+        self.assertEqual(q.shape, (1, 3))
+        with self.assertRaises(ValueError):
+            make_query_tensor(np.zeros((2, 2), dtype=np.float32))
+
+    def test_replenishment_avoids_existing_points(self):
+        from engine.media.tracking import select_replenishment_queries
+        existing = np.array([[100, 100], [200, 200]], dtype=np.float32)
+        q = select_replenishment_queries(1920, 1080, existing, 20,
+                                         grid_size=12, min_distance=18)
+        self.assertLessEqual(len(q), 20)
+        self.assertTrue(np.all(q[:, 0] == 0))
+        for point in q[:, 1:3]:
+            self.assertTrue(np.all(np.linalg.norm(existing - point, axis=1) >= 18))
+
+    def test_track_lifetime_stitches_overlapping_windows(self):
+        from engine.media.tracking import summarize_track_lifetimes
+        times = np.arange(6, dtype=np.float32) * 0.5
+        windows = [
+            {"start_frame": 0, "end_frame": 4,
+             "track_ids": np.array([7]),
+             "visibility": np.ones((4, 1), dtype=bool)},
+            {"start_frame": 2, "end_frame": 6,
+             "track_ids": np.array([7]),
+             "visibility": np.ones((4, 1), dtype=bool)},
+        ]
+        result = summarize_track_lifetimes(windows, times)
+        self.assertEqual(result["unique_track_ids"], 1)
+        self.assertAlmostEqual(result["median_lifetime_sec"], 2.5)
+
     def test_invalid_shapes_rejected(self):
         with self.assertRaises(ValueError):
             make_grid_queries(10, 10)
