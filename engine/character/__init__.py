@@ -3,5 +3,6 @@ from .skeleton import Bone, Skeleton
 from .pose import Pose
 from .motion import MotionClip, evaluate_pose
 from .rig import solve_rig
+from .controller import LimbControl, apply_limb_control
 
-__all__ = ["Bone", "Skeleton", "Pose", "MotionClip", "evaluate_pose", "solve_rig"]
+__all__ = ["Bone", "Skeleton", "Pose", "MotionClip", "evaluate_pose", "solve_rig", "LimbControl", "apply_limb_control"]
