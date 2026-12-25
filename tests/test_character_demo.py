@@ -15,7 +15,11 @@ class CharacterDemoTests(unittest.TestCase):
         self.assertEqual(manifest["schema"], "ai-media-lab.character-animation.v1")
         self.assertEqual(len(manifest["frames"]), 13)
         json.dumps(manifest)
-        self.assertEqual(manifest["frames"][0]["angles"], manifest["frames"][-1]["angles"])
+        first, last = manifest["frames"][0], manifest["frames"][-1]
+        self.assertEqual(first["angles"], last["angles"])
+        self.assertEqual(first["root_offset"], last["root_offset"])
+        self.assertEqual(first["bones"], last["bones"])
+        self.assertEqual(last["time_seconds"], manifest["duration_seconds"])
 
     def test_rejects_invalid_timing(self):
         with self.assertRaises(ValueError):
