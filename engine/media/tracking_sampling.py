@@ -173,3 +173,53 @@ def recover_queries_at_window_start(
     if not recovered:
         return np.empty((0, 2), np.float32), np.empty((0,), np.int64)
     return np.asarray(recovered, np.float32), np.asarray(indices, np.int64)
+
+
+def select_stable_carry_points(
+    tracks: np.ndarray,
+    visibility: np.ndarray,
+    start_local_index: int,
+    candidate_indices: np.ndarray,
+    candidate_xy: np.ndarray,
+    *,
+    max_points: int,
+    recent_window: int = 4,
+    min_distance: float = 24.0,
+) -> np.ndarray:
+    """Rank recovered tracks by recent visibility and spatially spread survivors.
+
+    Returns indices into candidate_indices. This deliberately caps carry-over so
+    every new window can replenish a portion of the point field.
+    """
+    xy = np.asarray(tracks, dtype=np.float32)
+    vis = np.asarray(visibility) > 0.5
+    indices = np.asarray(candidate_indices, dtype=np.int64).reshape(-1)
+    points = np.asarray(candidate_xy, dtype=np.float32).reshape(-1, 2)
+    if len(indices) != len(points):
+        raise ValueError("candidate_indices and candidate_xy must have equal length")
+    if max_points <= 0 or not len(indices):
+        return np.empty((0,), dtype=np.int64)
+    begin = max(0, int(start_local_index) - max(1, recent_window) + 1)
+    ranked = []
+    for pos, track_idx in enumerate(indices):
+        recent = vis[begin:start_local_index + 1, track_idx]
+        recent_count = int(recent.sum())
+        last_seen = np.flatnonzero(vis[:start_local_index + 1, track_idx])
+        if not len(last_seen):
+            continue
+        gap = int(start_local_index - last_seen[-1])
+        # Favor tracks observed repeatedly and very recently.
+        score = 4.0 * recent_count - 2.5 * gap
+        ranked.append((score, pos))
+    ranked.sort(reverse=True)
+    chosen_positions = []
+    chosen_xy = []
+    for _, pos in ranked:
+        point = points[pos]
+        if chosen_xy and min(np.linalg.norm(np.asarray(chosen_xy) - point, axis=1)) < min_distance:
+            continue
+        chosen_positions.append(pos)
+        chosen_xy.append(point)
+        if len(chosen_positions) >= max_points:
+            break
+    return np.asarray(chosen_positions, dtype=np.int64)
