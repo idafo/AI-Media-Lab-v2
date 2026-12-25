@@ -32,9 +32,16 @@ CATEGORY_PROMPTS = {
         "wide cinematic shot of a location",
     ],
     "monster": [
-        "anime monster or demon shown as the main subject",
-        "anime creature or giant beast",
-        "anime supernatural enemy close-up",
+        "anime illustration of a giant monster or demon",
+        "anime scene showing a huge supernatural creature",
+        "anime creature with a detailed body filling much of the frame",
+        "anime monster emerging from darkness",
+    ],
+    "vehicle_or_mechanical_subject": [
+        "anime scene focused on a train or locomotive",
+        "anime illustration of a moving vehicle seen from outside",
+        "anime mechanical machine or vehicle shown as the main subject",
+        "anime fantasy vehicle with glowing windows moving through a scene",
     ],
     "special_effects": [
         "anime energy blast, magical effect, explosion or glowing particles",
@@ -74,6 +81,20 @@ def rank_categories(scores: np.ndarray, categories: Sequence[str]):
         tuple(str(categories[i]) for i in indices),
         tuple(float(values[row, idx]) for row, idx in enumerate(indices)),
     )
+
+
+def aggregate_prompt_scores(prompt_scores: np.ndarray, category_count: int, prompts_per_category: int):
+    """Aggregate per-prompt cosine scores using the mean of each class's top two prompts."""
+    values = np.asarray(prompt_scores, dtype=np.float64)
+    if values.ndim != 2 or category_count < 1 or prompts_per_category < 2:
+        raise ValueError("expected a 2D score matrix and at least two prompts per category")
+    if values.shape[1] != category_count * prompts_per_category:
+        raise ValueError("prompt score columns do not match category/prompt dimensions")
+    if not np.all(np.isfinite(values)):
+        raise ValueError("prompt scores contain non-finite values")
+    grouped = values.reshape(values.shape[0], category_count, prompts_per_category)
+    top_two = np.sort(grouped, axis=2)[:, :, -2:]
+    return np.mean(top_two, axis=2)
 
 
 def classify_frame_embeddings(image_embeddings, text_embeddings, categories, model_name):
