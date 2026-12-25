@@ -96,7 +96,7 @@ def run_size(label, width, height):
             "resolution": f"{width}x{height}",
             "median_ms": round(scipy_ms, 2),
             "speedup_vs_numpy": round(base_ms / scipy_ms, 2),
-            "mae_vs_numpy": round(float(np.mean(np.abs(scipy_out - base)), 7),
+            "mae_vs_numpy": round(float(np.mean(np.abs(scipy_out - base))), 7),
             "max_abs_error": round(float(np.max(np.abs(scipy_out - base))), 7),
         }))
     except ImportError:
