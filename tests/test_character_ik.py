@@ -21,8 +21,10 @@ class TwoBoneIKTests(unittest.TestCase):
     def test_bend_direction_mirrors_elbow(self):
         a = solve_two_bone_ik((0, 0), (1, 1), 1.0, 1.0, 1)
         b = solve_two_bone_ik((0, 0), (1, 1), 1.0, 1.0, -1)
-        self.assertAlmostEqual(a["elbow"][0], b["elbow"][0], places=7)
-        self.assertNotAlmostEqual(a["elbow"][1], b["elbow"][1], places=5)
+        cross_a = (1.0 * a["elbow"][1]) - (1.0 * a["elbow"][0])
+        cross_b = (1.0 * b["elbow"][1]) - (1.0 * b["elbow"][0])
+        self.assertGreater(cross_a, 0)
+        self.assertLess(cross_b, 0)
 
     def test_rejects_invalid_lengths_and_direction(self):
         with self.assertRaises(ValueError):
