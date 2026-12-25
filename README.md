@@ -34,10 +34,23 @@ The new project prioritizes a reliable editing pipeline before adding more effec
 - `knowledge/` — curated notes and source index.
 - `engine/` — production engine modules.
 - `effects/` — reusable VFX modules.
-- `pipeline/` — ingest, analysis, edit planning, timeline, render.
+- `pipeline/` — planned ingest, analysis, edit planning, and timeline packages.
 - `projects/` — compact reproducible experiments and test cases.
+- `scripts/` — diagnostics and non-rendering utilities.
 - `tests/` — automated checks.
+
+## First setup (Windows)
+
+1. Use Python 3.11 or newer.
+2. Create and activate a project-local virtual environment.
+3. Install only the core dependency: `python -m pip install -r requirements-core.txt`.
+4. Run diagnostics: `python scripts/diagnose.py`.
+5. Run unit tests: `python -m unittest discover -s tests -v`.
+
+These steps do not render video. The diagnostic script checks project structure, syntax, configuration, NumPy, effect registration, and optional FFmpeg/FFprobe availability. The unit tests use tiny synthetic images only.
+
+Do not run legacy render scripts. Any future render must go through the approved safe entry point and receive separate one-time approval.
 
 ## Status
 
-The V2 foundation is being assembled from selected source code, agent instructions, research notes, and validated experiments from the original repository. Legacy experiments remain traceable; nothing in the old repository is deleted.
+The V2 foundation is being assembled from selected source code, agent instructions, research notes, and validated experiments from the original repository. Legacy experiments remain traceable; nothing in the old repository is deleted. Migrated effects are not production-approved merely because they exist in this repository.
