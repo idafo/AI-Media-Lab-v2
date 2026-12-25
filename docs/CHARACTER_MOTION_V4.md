@@ -65,3 +65,12 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - Mask contours can be extracted as a 4-neighbour boundary map for line/edge passes.
 - Blender artwork interchange serializes weighted source vertices as a versioned JSON-compatible manifest.
 - Blender-side mesh creation, UVs, Grease Pencil conversion, image segmentation and artistic cleanup are not implemented by these primitives.
+
+
+## Visual Character Preview V1
+- `engine.character.demo` provides a deterministic 14-bone humanoid starter rig and a looping two-second animation manifest.
+- `scripts/export_character_demo.py` exports the JSON animation manifest without importing Blender.
+- `blender/build_character_preview.py` is an optional Blender-side importer that builds a simple 2D cutout rig, basic materials, camera and light, then saves a .blend file.
+- The prototype uses capsule-shaped body segments and a simple head proxy. It is a rig/animation integration test, not final character artwork.
+- Blender execution is manual and explicit. No Blender install, launch, render or GPU operation is performed by the Python engine.
+- First QC gate: inspect joint pivots, limb orientation, head placement, silhouette continuity and loop timing in Blender before adding detailed artwork or Manga FX.
