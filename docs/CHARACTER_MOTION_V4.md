@@ -41,3 +41,10 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - Shoulder counter-rotation is an independent additive channel.
 - Horizontal weight shift is clamped and applied as a non-mutating root offset.
 - This is a deterministic pose coordinator, not a physical simulation or an automatic anatomy solver.
+
+
+## Foot planting v1
+- Two leg chains can be solved against fixed scene-space ankle targets.
+- Each leg uses the existing analytic IK/FK limb controller.
+- Planted state is reported only when IK weight is fully enabled and endpoint error is within tolerance.
+- This milestone pins ankle endpoints; foot orientation, heel/toe roll, ground collision and gait phase scheduling remain future work.
