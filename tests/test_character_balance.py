@@ -8,19 +8,19 @@ class BodyBalanceTests(unittest.TestCase):
     def setUp(self):
         self.skeleton = Skeleton([
             Bone("root", None, 0.0),
-            Bone("torso", "root", 1.0),
-            Bone("foot_left", "root", 0.5, -math.pi / 4),
-            Bone("foot_right", "root", 0.5, math.pi / 4),
+            Bone("torso", "root", 2.0),
+            Bone("foot_left", "root", 0.5, math.pi),
+            Bone("foot_right", "root", 0.5, 0.0),
         ])
 
     def test_center_of_mass_inside_support_interval_is_balanced(self):
         settings = BodyBalance({"torso": 1.0}, ("foot_left", "foot_right"))
-        result = evaluate_body_balance(self.skeleton, Pose(), settings)
+        result = evaluate_body_balance(self.skeleton, Pose(angles={"torso": math.pi / 2}), settings)
         self.assertTrue(result["balanced"])
         self.assertAlmostEqual(result["applied_root_shift"], 0.0)
 
     def test_outside_com_receives_bounded_root_correction(self):
-        pose = Pose(angles={"torso": math.pi / 2})
+        pose = Pose()
         settings = BodyBalance({"torso": 1.0}, ("foot_left", "foot_right"),
                                max_root_shift=0.2)
         result = evaluate_body_balance(self.skeleton, pose, settings)
