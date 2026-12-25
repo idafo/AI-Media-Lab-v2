@@ -69,30 +69,35 @@ def group_semantic_segments(sample_times, categories, scores, radius: int = 1,
                     continue
             i = j
 
-    # Collapse an isolated short interior label when both surrounding runs
-    # agree. This removes one-frame semantic flicker without deleting samples:
-    # leading/trailing short intervals remain intact and are flagged below.
-    if min_frames > 1:
-        i = 1
-        while i < len(winners) - 1:
-            j = i + 1
-            while j < len(winners) and winners[j] == winners[i]:
-                j += 1
-            if (j - i) < min_frames and j < len(winners) and winners[i - 1] == winners[j]:
-                winners[i:j] = winners[i - 1]
-            i = j
-
     boundaries = [0]
     for i in range(1, len(winners)):
         if winners[i] != winners[i-1]:
             boundaries.append(i)
     boundaries.append(len(winners))
 
+    # Keep run boundaries, but absorb a short interior flicker into the
+    # following run when both neighbours have the same category. This retains
+    # a leading short segment as its own candidate while preventing a noisy
+    # one-frame label from creating a third segment.
+    runs = [
+        [start, stop, int(winners[start])]
+        for start, stop in zip(boundaries[:-1], boundaries[1:])
+    ]
+    if min_frames > 1:
+        i = 1
+        while i < len(runs) - 1:
+            if (runs[i][1] - runs[i][0] < min_frames
+                    and runs[i - 1][2] == runs[i + 1][2]):
+                runs[i + 1][0] = runs[i][0]
+                runs.pop(i)
+            else:
+                i += 1
+
     segments = []
-    for start, stop in zip(boundaries[:-1], boundaries[1:]):
+    for start, stop, category_idx in runs:
         # Preserve every interval. min_frames marks short candidates instead
         # of dropping them: brief impacts and flashes may be valuable edit points.
-        category_idx = int(winners[start])
+        category_idx = int(category_idx)
         segment_scores = smoothed[start:stop]
         mean_score = float(segment_scores[:, category_idx].mean())
         other_means = segment_scores.mean(axis=0)
