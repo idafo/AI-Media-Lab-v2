@@ -65,8 +65,8 @@ def analyze_optical_flow(frames: np.ndarray, sample_rate: float) -> MotionAnalys
         residual_x = dx - gx
         residual_y = dy - gy
         residual_mag = np.hypot(residual_x, residual_y)
-        total_mag = np.hypot(dx, dy)
-        global_speed = float(np.hypot(gx, gy)) * sample_rate
+        global_mag = float(np.hypot(gx, gy))
+        global_speed = global_mag * sample_rate
         local_speed = residual_mag * sample_rate
 
         camera_dx.append(gx * sample_rate)
@@ -80,7 +80,10 @@ def analyze_optical_flow(frames: np.ndarray, sample_rate: float) -> MotionAnalys
         weights = residual_mag
         hist, edges = np.histogram(angles, bins=36, range=(-180, 180), weights=weights)
         directions.append(float((edges[int(np.argmax(hist))] + edges[int(np.argmax(hist)) + 1]) / 2))
-        ratios.append(float(np.mean(residual_mag) / (np.mean(total_mag) + 1e-6)))
+        # Bounded share of the estimated flow decomposition. The previous
+        # residual/original-flow ratio could exceed 1 due vector cancellation.
+        residual_mean = float(np.mean(residual_mag))
+        ratios.append(float(residual_mean / (residual_mean + global_mag + 1e-6)))
 
     times = np.arange(len(data), dtype=np.float64) / sample_rate
     return MotionAnalysis(
