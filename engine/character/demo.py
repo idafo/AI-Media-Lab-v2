@@ -42,9 +42,11 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
         pose = Pose(angles={
             "torso": 0.025 * breathe,
             "neck": -0.015 * breathe,
-            "left_shoulder": 0.0,\n            "left_upper_arm": 0.0,
+            "left_shoulder": 0.0,
+            "left_upper_arm": 0.0,
             "left_forearm": 0.0,
-            "right_shoulder": 0.0,\n            "right_upper_arm": -0.10 + 0.06 * wave,
+            "right_shoulder": 0.0,
+            "right_upper_arm": -0.10 + 0.06 * wave,
             "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * t)) ,
             "left_thigh": 0.025 * wave,
             "right_thigh": -0.025 * wave,
