@@ -27,7 +27,7 @@ def _shape_svg(shape, width: float, height: float) -> str:
         ) + '"'
     if isinstance(shape, VectorShape):
         coords = " ".join(
-            f"{_fmt(x * width)},{_fmt((1.0 - y) * height)}"
+            f"{_fmt(x * width)},{_fmt(y * height)}"
             for x, y in shape.points
         )
         tag = "polygon" if shape.closed else "polyline"
@@ -43,9 +43,9 @@ def _shape_svg(shape, width: float, height: float) -> str:
         # authored path commands unchanged and makes SVG curves remain editable.
         return (
             f'<path id="{html.escape(shape.shape_id, quote=True)}" '
-            f'd="{html.escape(shape.path_data, quote=True)}" fill="{fill}" '
-            f'stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round" '
-            f'stroke-linecap="round"{metadata}/>'
+            f'd="{html.escape(shape.path_data, quote=True)}" transform="scale({_fmt(width)} {_fmt(height)})" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="{_fmt(shape.stroke_width)}" '
+            f'stroke-linejoin="round" stroke-linecap="round"{metadata}/>'
         )
     raise TypeError(f"unsupported artwork shape: {type(shape).__name__}")
 
@@ -56,7 +56,7 @@ def artwork_to_svg(artwork: CharacterArtwork) -> str:
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" '
-        f'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
+        f''
         f'width="{_fmt(width)}" height="{_fmt(height)}" '
         f'viewBox="0 0 {_fmt(width)} {_fmt(height)}">',
         f'<title>{html.escape(artwork.character_id)} character artwork</title>',
