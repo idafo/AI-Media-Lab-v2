@@ -39,7 +39,7 @@ class CharacterSvgExportTests(unittest.TestCase):
 
     def test_rejects_unknown_shape(self):
         class Unknown:
-            pass
+            shape_id = "unknown"
         art = CharacterArtwork("bad", (ArtworkLayer("base", "skin", (Unknown(),)),))
         with self.assertRaises(TypeError):
             artwork_to_svg(art)
