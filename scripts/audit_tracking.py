@@ -169,6 +169,8 @@ def track_video_by_shots(model, frames, times, *, grid_size: int,
                          cut_threshold: float):
     """Split at hard cuts, then track independently inside each shot."""
     cuts = detect_scene_cuts(frames, threshold=cut_threshold)
+    for item in cuts:
+        item["time"] = float(times[item["frame"]])
     boundaries = [0] + [item["frame"] for item in cuts] + [len(frames)]
     all_windows = []
     shots = []
