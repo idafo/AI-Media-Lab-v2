@@ -15,21 +15,25 @@ CATEGORY_PROMPTS = {
         "anime close-up shot of a character's face",
         "anime portrait shot focused on one character",
         "anime character head and shoulders close-up",
+        "anime illustration focused on a character's expression",
     ],
     "combat": [
         "anime fight scene with two characters fighting",
         "anime battle between opponents",
         "anime action scene with characters clashing",
+        "anime scene showing opponents exchanging blows",
     ],
     "attack": [
         "anime character actively punching or kicking an opponent",
         "anime character swinging a weapon to attack",
         "anime attack in the moment of impact",
+        "anime fighter striking an enemy during battle",
     ],
     "environment": [
         "anime establishing shot of a landscape or environment",
         "anime background scenery with no main character",
         "wide cinematic shot of a location",
+        "anime establishing view of the surrounding scenery",
     ],
     "monster": [
         "anime illustration of a giant monster or demon",
@@ -47,11 +51,13 @@ CATEGORY_PROMPTS = {
         "anime energy blast, magical effect, explosion or glowing particles",
         "anime elemental visual effects filling the frame",
         "anime lightning, fire, aura or impact effect",
+        "anime glowing energy effects surrounding a subject",
     ],
     "cinematic_transition": [
         "anime abstract transition frame with motion blur or light streaks",
         "anime dramatic flash frame or speed line transition",
         "anime blurred transition between shots",
+        "anime frame dominated by abstract motion streaks",
     ],
 }
 
