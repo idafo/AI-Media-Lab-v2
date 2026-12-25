@@ -183,5 +183,42 @@ class GraphTests(unittest.TestCase):
             module._cv2 = original
 
 
+    def test_energy_trails_opencv_resize_matches_numpy(self):
+        import effects.energy_trails as module
+        if module._cv2 is None:
+            self.skipTest("OpenCV is not installed")
+        base = np.zeros((40, 64, 3), dtype=np.float32)
+        kwargs = dict(path=((.2, .6), (.5, .4), (.8, .5)), progress=.72, tail=.32, width=.004, gain=.9)
+        actual = module.trail(base, **kwargs)
+        original = module._cv2
+        try:
+            module._cv2 = None
+            expected = module.trail(base, **kwargs)
+        finally:
+            module._cv2 = original
+        np.testing.assert_allclose(actual, expected, atol=2e-6, rtol=0)
+
+    def test_energy_trails_fused_composition_matches_reference(self):
+        import effects.energy_trails as module
+        rng = np.random.default_rng(7)
+        field = rng.random((24, 32), dtype=np.float32)
+        halo = rng.random((24, 32), dtype=np.float32) * .2
+        expected = module.tint(field + halo, (.32, .7, 1), .9)
+        actual = module._compose_halo(field.copy(), halo, (.32, .7, 1), .9, True)
+        np.testing.assert_allclose(actual, expected, atol=1e-7, rtol=0)
+
+    def test_energy_trails_numpy_fallback_is_available(self):
+        import effects.energy_trails as module
+        original = module._cv2
+        try:
+            module._cv2 = None
+            base = np.zeros((40, 64, 3), dtype=np.float32)
+            out = module.trail(base)
+            self.assertEqual(out.shape, base.shape[:2] + (3,))
+            self.assertTrue(np.isfinite(out).all())
+        finally:
+            module._cv2 = original
+
+
 if __name__ == "__main__":
     unittest.main()
