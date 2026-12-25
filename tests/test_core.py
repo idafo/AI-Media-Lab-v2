@@ -94,6 +94,29 @@ class GraphTests(unittest.TestCase):
                 self.assertGreaterEqual(float(out.min()), 0)
                 self.assertLessEqual(float(out.max()), 1)
 
+    def test_zero_mask_leaves_frame_unchanged(self):
+        graph = {"nodes": [{"effect": "dark_hit", "mode": "normal", "mask": "zero"}]}
+        result = compose(self.rgb, graph, 0, masks={"zero": np.zeros(self.rgb.shape[:2], np.float32)})
+        np.testing.assert_array_equal(result, self.rgb)
+
+    def test_full_mask_applies_effect(self):
+        graph = {"nodes": [{"effect": "dark_hit", "mode": "normal", "mask": "full"}]}
+        result = compose(self.rgb, graph, 0, masks={"full": np.ones(self.rgb.shape[:2], np.float32)})
+        self.assertFalse(np.array_equal(result, self.rgb))
+
+    def test_rejects_bad_masks(self):
+        graph = {"nodes": [{"effect": "dark_hit", "mode": "normal", "mask": "bad"}]}
+        with self.assertRaisesRegex(ValueError, "mask dimensions"):
+            compose(self.rgb, graph, 0, masks={"bad": np.zeros((3, 3), np.float32)})
+        with self.assertRaisesRegex(ValueError, "mask must contain finite"):
+            compose(self.rgb, graph, 0, masks={"bad": np.full(self.rgb.shape[:2], np.nan, np.float32)})
+
+    def test_rejects_unknown_effect_and_invalid_input(self):
+        with self.assertRaisesRegex(ValueError, "unknown effect"):
+            compose(self.rgb, {"nodes": [{"effect": "missing"}]}, 0)
+        with self.assertRaisesRegex(ValueError, "uint8"):
+            compose(self.rgb.astype(np.float32), {"nodes": []}, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
