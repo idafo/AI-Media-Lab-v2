@@ -8,4 +8,10 @@ from .body_mechanics import BodyBalance, evaluate_body_balance
 from .articulation import BodyChannels, apply_body_articulation
 from .foot_planting import LegChain, FootPlant, apply_foot_planting
 
-__all__ = ["Bone", "Skeleton", "Pose", "MotionClip", "evaluate_pose", "solve_rig", "LimbControl", "apply_limb_control", "BodyBalance", "evaluate_body_balance", "BodyChannels", "apply_body_articulation", "LegChain", "FootPlant", "apply_foot_planting"]
+__all__ = ["Bone", "Skeleton", "Pose", "MotionClip", "evaluate_pose", "solve_rig", "LimbControl", "apply_limb_control", "BodyBalance", "evaluate_body_balance", "BodyChannels", "apply_body_articulation", "LegChain", "FootPlant", "apply_foot_planting", "GaitConfig", "evaluate_gait", "evaluate_weight_transfer", "stabilize_head", "smooth_channel", "smooth_angles", "evaluate_locomotion"]
+
+from .gait import GaitConfig, evaluate_gait
+from .weight_transfer import evaluate_weight_transfer
+from .head import stabilize_head
+from .inertia import smooth_channel, smooth_angles
+from .coordinator import evaluate_locomotion
