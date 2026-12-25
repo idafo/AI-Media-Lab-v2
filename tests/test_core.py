@@ -136,5 +136,27 @@ class GraphTests(unittest.TestCase):
         np.testing.assert_array_equal(auto_out, selected_out)
 
 
+    def test_shockwave_radial_geometry_cache_is_reused_and_bounded(self):
+        import effects.shockwave as module
+        module._radial_geometry.cache_clear()
+        base = self.rgb.astype(np.float32) / 255
+        first = module.shockwave(base, center=(.5, .5), radius=.25)
+        second = module.shockwave(base, center=(.5, .5), radius=.35)
+        np.testing.assert_array_equal(first, module.shockwave(base, center=(.5, .5), radius=.25))
+        info = module._radial_geometry.cache_info()
+        self.assertGreaterEqual(info.hits, 2)
+        self.assertLessEqual(info.currsize, 2)
+        self.assertEqual(first.shape, second.shape)
+
+    def test_shockwave_cache_handles_different_centers(self):
+        import effects.shockwave as module
+        module._radial_geometry.cache_clear()
+        base = self.rgb.astype(np.float32) / 255
+        a = module.shockwave(base, center=(.5, .5))
+        b = module.shockwave(base, center=(.4, .6))
+        self.assertFalse(np.array_equal(a, b))
+        self.assertLessEqual(module._radial_geometry.cache_info().currsize, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
