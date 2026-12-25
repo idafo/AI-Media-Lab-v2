@@ -39,6 +39,29 @@ class AdaptiveSamplingTests(unittest.TestCase):
         self.assertEqual(ids.tolist(), [0])
         self.assertAlmostEqual(float(xy[0, 0]), 12.0, places=4)
 
+    def test_track_is_recovered_across_full_window_overlap(self):
+        tracks = np.zeros((12, 1, 2), np.float32)
+        tracks[:, 0, 0] = np.arange(12) * 2.0
+        visibility = np.zeros((12, 1), bool)
+        visibility[:8, 0] = True
+        # The next window begins at local frame 11: three sampled frames
+        # after the last visible observation. An overlap of four must retain it.
+        xy, ids = recover_queries_at_window_start(
+            tracks, visibility, 11, 100, 100, max_occlusion_gap=4
+        )
+        self.assertEqual(ids.tolist(), [0])
+        self.assertAlmostEqual(float(xy[0, 0]), 22.0, places=4)
+
+    def test_gap_larger_than_window_overlap_is_rejected(self):
+        tracks = np.zeros((12, 1, 2), np.float32)
+        visibility = np.zeros((12, 1), bool)
+        visibility[0, 0] = True
+        xy, ids = recover_queries_at_window_start(
+            tracks, visibility, 6, 100, 100, max_occlusion_gap=4
+        )
+        self.assertEqual(ids.tolist(), [])
+        self.assertEqual(xy.shape, (0, 2))
+
     def test_long_lost_and_out_of_frame_tracks_are_dropped(self):
         tracks = np.zeros((6, 2, 2), np.float32)
         tracks[:, 0, 0] = np.arange(6) * 4
