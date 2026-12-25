@@ -125,7 +125,7 @@ def main():
     sphere_mesh("Head", .19, skin, arm, "head")
 
     for frame in manifest["frames"]:
-        arm.pose.bones["root"].location = (frame["root_offset"][0], 0.0, frame["root_offset"][1])
+        arm.pose.bones["root"].location = (frame["root_offset"][0], frame["root_offset"][1], 0.0)
         for name, angle in frame["angles"].items():
             pb = arm.pose.bones.get(name)
             if pb is None:
