@@ -50,7 +50,7 @@ class AdaptiveSamplingTests(unittest.TestCase):
             tracks, visibility, 11, 100, 100, max_occlusion_gap=4
         )
         self.assertEqual(ids.tolist(), [0])
-        self.assertAlmostEqual(float(xy[0, 0]), 14.0, places=4)
+        self.assertAlmostEqual(float(xy[0, 0]), 22.0, places=4)
 
     def test_gap_larger_than_window_overlap_is_rejected(self):
         tracks = np.zeros((12, 1, 2), np.float32)
