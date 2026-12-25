@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from engine.media.semantic import CATEGORY_PROMPTS, SemanticAnalysis
+from engine.media.semantic import CATEGORY_PROMPTS, SemanticAnalysis, aggregate_prompt_scores
 
 
 def read_exact(stream, size):
@@ -65,8 +65,9 @@ def main():
         if hasattr(text_features, "pooler_output"):
             text_features = text_features.pooler_output
         text_features = torch.nn.functional.normalize(text_features, dim=-1)
-        text_features = text_features.reshape(len(categories), -1, text_features.shape[-1]).mean(dim=1)
-        text_features = torch.nn.functional.normalize(text_features, dim=-1)
+    prompts_per_category = len(CATEGORY_PROMPTS[categories[0]])
+    if any(len(CATEGORY_PROMPTS[name]) != prompts_per_category for name in categories):
+        parser.error("all categories must currently have the same number of prompts")
 
     command = [
         ffmpeg, "-nostdin", "-v", "error", "-i", str(source), "-an",
@@ -94,7 +95,10 @@ def main():
                     if hasattr(features, "pooler_output"):
                         features = features.pooler_output
                     features = torch.nn.functional.normalize(features, dim=-1)
-                    scores = (features @ text_features.T).cpu().numpy()
+                    prompt_scores = (features @ text_features.T).cpu().numpy()
+                    scores = aggregate_prompt_scores(
+                        prompt_scores, len(categories), prompts_per_category
+                    )
                 all_scores.extend(scores.tolist())
                 frame_times.extend(batch_times)
                 batch, batch_times = [], []
@@ -106,7 +110,10 @@ def main():
                 if hasattr(features, "pooler_output"):
                     features = features.pooler_output
                 features = torch.nn.functional.normalize(features, dim=-1)
-                scores = (features @ text_features.T).cpu().numpy()
+                prompt_scores = (features @ text_features.T).cpu().numpy()
+                scores = aggregate_prompt_scores(
+                    prompt_scores, len(categories), prompts_per_category
+                )
             all_scores.extend(scores.tolist())
             frame_times.extend(batch_times)
         code = proc.wait()
