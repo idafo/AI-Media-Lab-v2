@@ -33,3 +33,11 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - No render execution, no footage decoding, no GPU use.
 - No production renderer changes.
 - No claim of visual quality from unit tests alone.
+
+
+## Body articulation v1
+- Named pelvis, spine, chest and optional shoulder channels.
+- Torso rotation is distributed evenly over configured spine segments and chest.
+- Shoulder counter-rotation is an independent additive channel.
+- Horizontal weight shift is clamped and applied as a non-mutating root offset.
+- This is a deterministic pose coordinator, not a physical simulation or an automatic anatomy solver.
