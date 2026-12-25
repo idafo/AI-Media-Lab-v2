@@ -57,3 +57,11 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - Deterministic first-order inertia smoothing for scalar and angular channels.
 - High-level coordinator bundles gait, support weights, head stabilization and optional smoothed pose.
 - This is a procedural motion foundation. It does not yet solve foot contacts against a ground plane, perform full-body physical simulation, or guarantee artistic-quality locomotion.
+
+
+## Artwork and matte foundation v1
+- Weighted 2D vertex deformation uses deterministic linear blend skinning against the Python rig.
+- Alpha masks are validated as finite float32 values in [0, 1], with union/intersection/subtract and layer application helpers.
+- Mask contours can be extracted as a 4-neighbour boundary map for line/edge passes.
+- Blender artwork interchange serializes weighted source vertices as a versioned JSON-compatible manifest.
+- Blender-side mesh creation, UVs, Grease Pencil conversion, image segmentation and artistic cleanup are not implemented by these primitives.
