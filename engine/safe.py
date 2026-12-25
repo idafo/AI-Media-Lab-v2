@@ -95,6 +95,7 @@ def main():
     if PRESETS[args.preset] not in (None,args.clip):
         raise ValueError("Preset belongs to a different clip")
     dest=ROOT/"renders"
+    dest.mkdir(parents=True, exist_ok=True)
     out=(dest/args.output).resolve()
     if out.parent!=dest or out.suffix.lower()!=".mp4" or ":" in out.name or out.exists():
         raise ValueError("Expected an unused MP4 filename under renders")
