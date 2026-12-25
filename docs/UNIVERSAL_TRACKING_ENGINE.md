@@ -24,7 +24,7 @@ are later stages and must consume this tracking output rather than being mixed i
 After pulling the branch and installing the project dependencies, run:
 
 ```bash
-python -m unittest tests.test_tracking_core -v
+python -m unittest discover -s tests -p "test_tracking_core.py" -v
 python -m scripts.audit_tracking /content/drive/MyDrive/AI-Media-Lab/assets --output /content/drive/MyDrive/AI-Media-Lab/results/tracking_audit_smoke --max-videos 2
 ```
 
