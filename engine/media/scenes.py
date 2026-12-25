@@ -18,7 +18,7 @@ class SceneAnalysis:
 def analyze_sampled_frames(frames: np.ndarray, sample_rate: float, *,
                            cut_threshold: float = 0.34,
                            min_scene_seconds: float = 0.8) -> SceneAnalysis:
-    """Analyze T×H×W×3 RGB samples; returns candidate cuts, not definitive edits."""
+    """Analyze T×H×W×3 RGB samples; motion_scores are raw frame-change proxies (0..1)."""
     data = np.asarray(frames)
     if data.ndim != 4 or data.shape[-1] != 3 or data.shape[0] < 2:
         raise ValueError("frames must have shape (T,H,W,3) with T >= 2")
@@ -48,7 +48,10 @@ def analyze_sampled_frames(frames: np.ndarray, sample_rate: float, *,
     pixel_delta = np.mean(np.abs(rgb[1:] - rgb[:-1]), axis=(1,2,3))
     # Blend distribution change and raw visual change; keep motion as a separate cue.
     scores = np.clip(0.75 * chi + 0.25 * pixel_delta, 0.0, 1.0)
-    motion = np.clip(pixel_delta / 0.20, 0.0, 1.0)
+    # Keep raw mean frame change (0..1). The old /0.20 + clip saturated
+    # most anime cuts and made different clips look equally "max dynamic".
+    # This is a visual-change proxy, not semantic character motion.
+    motion = np.clip(pixel_delta, 0.0, 1.0)
     min_gap = max(1, int(round(min_scene_seconds * sample_rate)))
     candidates = []
     for idx in range(1, len(scores)-1):
