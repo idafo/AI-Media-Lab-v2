@@ -16,6 +16,15 @@ The edit must fit the music through intelligent shot selection and trimming. Do 
 10. **Sound and grade:** synchronize impacts, whooshes, risers, sub drops; maintain mix headroom and consistent base grade before stylized accents.
 11. **QC:** inspect full playback, representative frames, audio sync, frame cadence, dropped/duplicated frames, clipping, mask edges, faces/eyes, and final encode.
 
+## Current implementation status
+
+- PTS-aware timeline data structures and source media inventory are implemented.
+- Initial CPU music analyzer is available at `engine/audio/music.py`.
+- The analyzer reports spectral-flux onset candidates, ranked tempo hypotheses, a beat-phase grid, coarse energy summaries, and candidate section boundaries.
+- CLI: `python scripts/analyze_music.py path/to/track.mp3 --output work/music_analysis.json`.
+- Tempo and section outputs are hypotheses. They must be inspected against actual tracks before use in automatic edit decisions.
+- Current limitation: no video scene/action analysis or shot scoring is implemented yet.
+
 ## Timeline data model (target)
 Each shot should carry: source ID/hash, source in/out PTS, timeline start/end, chosen speed curve (default 1.0), beat/phrase anchors, action label, motion vector/continuity notes, mask/FX references, audio cues, and QC status.
 
