@@ -17,7 +17,10 @@ import cv2
 import numpy as np
 import torch
 
-from engine.media.tracking import summarize_tracks
+from engine.media.tracking import (
+    make_grid_queries, select_replenishment_queries,
+    summarize_track_lifetimes, summarize_tracks,
+)
 
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mpg", ".mpeg"}
@@ -174,14 +177,20 @@ def track_video_by_shots(model, frames, times, *, grid_size: int,
     boundaries = [0] + [item["frame"] for item in cuts] + [len(frames)]
     all_windows = []
     shots = []
+    next_track_id = 0
     for shot_id, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:]), 1):
         if end - start < 2:
             continue
         shot_windows = track_video(
             model, frames[start:end], times[start:end],
             grid_size=grid_size, window_frames=window_frames,
-            overlap=overlap, device=device,
+            overlap=overlap, device=device, track_id_start=next_track_id,
         )
+        if shot_windows:
+            next_track_id = max(
+                next_track_id,
+                max(int(np.max(w["track_ids"])) for w in shot_windows) + 1
+            )
         for window in shot_windows:
             window["start_frame"] += start
             window["end_frame"] += start
@@ -207,31 +216,78 @@ def load_model(device: str):
 
 
 def track_video(model, frames, times, *, grid_size: int, window_frames: int,
-                overlap: int, device: str):
+                overlap: int, device: str, track_id_start: int = 0):
     total = len(frames)
     height, width = frames.shape[1:3]
     windows = []
     start = 0
+    next_track_id = int(track_id_start)
+    previous = None
+    target_points = grid_size * grid_size
     while start < total - 1:
         end = min(total, start + window_frames)
         if end - start < 2:
             break
         clip = torch.from_numpy(frames[start:end]).to(device=device)
         video = clip.permute(0, 3, 1, 2).unsqueeze(0).float()
-        with torch.inference_mode():
-            pred_tracks, pred_visibility = model(video, grid_size=grid_size)
+        if previous is None:
+            with torch.inference_mode():
+                pred_tracks, pred_visibility = model(video, grid_size=grid_size)
+            track_ids = np.arange(next_track_id, next_track_id + pred_tracks.shape[2],
+                                  dtype=np.int64)
+            next_track_id += len(track_ids)
+        else:
+            # Continue the exact point identities from the overlap frame instead
+            # of reseeding a fresh grid on every window.
+            previous_local = start - int(previous["start_frame"])
+            previous_xy = previous["tracks"][previous_local]
+            previous_visible = previous["visibility"][previous_local]
+            inside = (
+                (previous_xy[:, 0] >= 0) & (previous_xy[:, 0] < width) &
+                (previous_xy[:, 1] >= 0) & (previous_xy[:, 1] < height)
+            )
+            carry_idx = np.flatnonzero(previous_visible & inside)
+            carry_xy = previous_xy[carry_idx]
+            carry_ids = previous["track_ids"][carry_idx]
+            replenish = select_replenishment_queries(
+                width, height, carry_xy,
+                max(0, target_points - len(carry_idx)),
+                grid_size=grid_size,
+                min_distance=max(12.0, min(width, height) / (grid_size * 2.5)),
+            )
+            queries = np.concatenate([
+                np.column_stack([np.zeros(len(carry_xy), dtype=np.float32), carry_xy]),
+                replenish,
+            ], axis=0)
+            if len(queries) == 0:
+                queries = make_grid_queries(width, height, grid_size=grid_size)
+                carry_ids = np.empty((0,), dtype=np.int64)
+            query_tensor = torch.from_numpy(queries).to(device=device).unsqueeze(0)
+            with torch.inference_mode():
+                pred_tracks, pred_visibility = model(video, queries=query_tensor)
+            new_count = len(queries) - len(carry_ids)
+            new_ids = np.arange(next_track_id, next_track_id + new_count, dtype=np.int64)
+            next_track_id += new_count
+            track_ids = np.concatenate([carry_ids, new_ids])
         tracks = pred_tracks[0].detach().float().cpu().numpy()
         visibility = pred_visibility[0].detach().float().cpu().numpy()
         if visibility.ndim == 3 and visibility.shape[-1] == 1:
             visibility = visibility[..., 0]
+        visibility = visibility > 0.5
+        if len(track_ids) != tracks.shape[1]:
+            raise RuntimeError(
+                f"Track identity mismatch: {len(track_ids)} IDs for {tracks.shape[1]} tracks"
+            )
         quality = summarize_tracks(tracks, visibility)
-        windows.append({
+        current = {
             "start_frame": start, "end_frame": end,
             "start_time": float(times[start]), "end_time": float(times[end - 1]),
             "quality": quality.to_dict(),
-            # Kept in memory for preview; omitted from JSON for compactness.
-            "tracks": tracks, "visibility": visibility > 0.5,
-        })
+            "tracks": tracks, "visibility": visibility,
+            "track_ids": track_ids,
+        }
+        windows.append(current)
+        previous = current
         if end >= total:
             break
         start = end - overlap
@@ -276,13 +332,15 @@ def main():
 
     manifest = {
         "engine": "AI Media Lab Universal Tracking Audit",
-        "engine_version": "0.1.0",
+        "engine_version": "0.2.0",
         "tracker": "facebookresearch/co-tracker:cotracker3_offline",
         "device": str(device),
         "settings": {
             "sample_fps": args.sample_fps, "max_side": args.max_side,
             "grid_size": args.grid_size, "window_frames": args.window_frames,
             "overlap": args.overlap,
+            "persistent_track_ids": True,
+            "replenish_lost_points": True,
         },
         "videos": [],
     }
@@ -301,9 +359,11 @@ def main():
             record["scene_cuts"] = cuts
             record["shots"] = shots
             record["windows"] = [
-                {k: v for k, v in w.items() if k not in ("tracks", "visibility")}
+                {k: (v.tolist() if isinstance(v, np.ndarray) else v)
+                 for k, v in w.items() if k not in ("tracks", "visibility")}
                 for w in windows
             ]
+            record["track_lifetimes"] = summarize_track_lifetimes(windows, times)
             q = [w["quality"] for w in windows]
             record["summary"] = {
                 "window_count": len(q),
@@ -312,6 +372,9 @@ def main():
                 "mean_surviving_points_ratio": float(np.mean(
                     [x["surviving_points_ratio"] for x in q])),
                 "all_windows_valid": bool(all(x["valid"] for x in q)),
+                "persistent_track_ids": record["track_lifetimes"]["unique_track_ids"],
+                "median_track_lifetime_sec": record["track_lifetimes"]["median_lifetime_sec"],
+                "p90_track_lifetime_sec": record["track_lifetimes"]["p90_lifetime_sec"],
             }
             preview = output / f"{safe_name(path)}_tracking_preview.jpg"
             make_preview(frames, windows, preview)
