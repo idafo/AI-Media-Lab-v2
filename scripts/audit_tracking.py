@@ -236,6 +236,8 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             break
         clip = torch.from_numpy(frames[start:end]).to(device=device)
         video = clip.permute(0, 3, 1, 2).unsqueeze(0).float()
+        carried_count = 0
+        new_count = 0
         if previous is None:
             # First window: seed on trackable image structure, with grid anchors
             # as a fallback for low-texture areas.
@@ -250,6 +252,7 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             track_ids = np.arange(next_track_id, next_track_id + len(queries),
                                   dtype=np.int64)
             next_track_id += len(track_ids)
+            new_count = len(track_ids)
         else:
             # Keep identities through short occlusions: extrapolate from the last
             # visible observations at/before the overlap frame, rather than
@@ -257,9 +260,10 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             previous_local = start - int(previous["start_frame"])
             carry_xy, carry_idx = recover_queries_at_window_start(
                 previous["tracks"], previous["visibility"], previous_local,
-                width, height, max_occlusion_gap=min(2, overlap),
+                width, height, max_occlusion_gap=overlap,
             )
             carry_ids = previous["track_ids"][carry_idx]
+            carried_count = len(carry_ids)
             replenish = adaptive_feature_queries(
                 frames[start], max(0, target_points - len(carry_idx)),
                 existing_xy=carry_xy, grid_size=grid_size,
@@ -301,6 +305,9 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             "motion_layers": motion_layers,
             "tracks": tracks, "visibility": visibility,
             "track_ids": track_ids,
+            "carried_track_count": int(carried_count),
+            "new_track_count": int(new_count),
+            "carry_ratio": float(carried_count / max(1, len(track_ids))),
         }
         windows.append(current)
         previous = current
@@ -366,8 +373,10 @@ def main():
                         help="Requested inference size; defaults to native FHD, with automatic OOM fallback")
     parser.add_argument("--grid-size", type=int, default=20,
                         help="Automatic image-wide query grid: N x N points")
-    parser.add_argument("--window-frames", type=int, default=24)
-    parser.add_argument("--overlap", type=int, default=4)
+    parser.add_argument("--window-frames", type=int, default=16,
+                        help="Shorter windows reduce long-horizon drift; default is 4 seconds at 4 FPS")
+    parser.add_argument("--overlap", type=int, default=8,
+                        help="Shared frames between windows; default is 2 seconds at 4 FPS")
     parser.add_argument("--cut-threshold", type=float, default=0.45,
                         help="Hard-cut detection threshold; lower values split more aggressively")
     parser.add_argument("--max-videos", type=int, default=0,
@@ -395,7 +404,7 @@ def main():
 
     manifest = {
         "engine": "AI Media Lab Universal Tracking Audit",
-        "engine_version": "0.4.0",
+        "engine_version": "0.5.0",
         "tracker": "facebookresearch/co-tracker:cotracker3_offline",
         "device": str(device),
         "settings": {
@@ -405,7 +414,9 @@ def main():
             "persistent_track_ids": True,
             "replenish_lost_points": True,
             "query_strategy": "Shi-Tomasi feature points + spatial grid fallback",
-            "occlusion_recovery": "last-visible velocity extrapolation; max 2 sampled frames",
+            "occlusion_recovery": "last-visible velocity extrapolation; bounded by configured window overlap",
+            "identity_policy": "preserve IDs within a shot; reset only at detected hard cuts",
+            "window_strategy": "16-frame windows with 8-frame overlap by default",
         },
         "videos": [],
     }
@@ -456,6 +467,18 @@ def main():
                 for w in windows
             ]
             record["track_lifetimes"] = summarize_track_lifetimes(windows, times)
+            seams = [w for w in windows if int(w["start_frame"]) > 0]
+            carried_total = int(sum(w.get("carried_track_count", 0) for w in seams))
+            new_total = int(sum(w.get("new_track_count", 0) for w in seams))
+            record["track_identity"] = {
+                "window_seams": len(seams),
+                "carried_ids_across_seams": carried_total,
+                "new_ids_at_seams": new_total,
+                "mean_seam_carry_ratio": float(np.mean(
+                    [w.get("carry_ratio", 0.0) for w in seams]
+                )) if seams else 1.0,
+                "identity_resets_at_hard_cuts": True,
+            }
             q = [w["quality"] for w in windows]
             record["summary"] = {
                 "window_count": len(q),
