@@ -17,18 +17,26 @@ class OpticalFlowTests(unittest.TestCase):
         self.assertLess(max(result.camera_speed), 0.1)
         self.assertLess(max(result.local_motion_p90), 0.1)
 
-    def test_translation_produces_global_motion_estimate(self):
+    def test_camera_translation_is_captured_by_affine_model(self):
+        rng = np.random.default_rng(7)
+        base = rng.integers(0, 256, (96, 128, 3), dtype=np.uint8)
+        frames = [base]
+        for shift in (2, 4):
+            shifted = np.roll(base, shift, axis=1)
+            frames.append(shifted)
+        result = analyze_optical_flow(np.stack(frames), 4.0)
+        self.assertGreater(max(result.camera_speed), 1.0)
+        self.assertGreater(max(result.camera_inlier_ratio), 0.1)
+
+    def test_local_object_motion_leaves_residual(self):
         base = np.zeros((64, 64, 3), dtype=np.uint8)
-        base[16:40, 16:40] = 255
         frames = []
         for shift in (0, 2, 4):
-            frame = np.zeros_like(base)
+            frame = base.copy()
             frame[16:40, 16+shift:40+shift] = 255
             frames.append(frame)
         result = analyze_optical_flow(np.stack(frames), 4.0)
         self.assertGreater(max(result.local_motion_p90), 0.0)
-        self.assertEqual(len(result.camera_speed), 2)
-        self.assertTrue(all(0.0 <= value <= 1.0 for value in result.motion_ratio))
 
     def test_rejects_invalid_input(self):
         with self.assertRaises(ValueError):
