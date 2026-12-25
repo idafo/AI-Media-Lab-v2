@@ -1,0 +1,2 @@
+# Core CPU image/graph operations. Python 3.11+ is required (tomllib).
+numpy>=1.26,<3.0
