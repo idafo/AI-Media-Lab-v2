@@ -24,7 +24,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video")
     parser.add_argument("--output", default="work/scene_analysis.json")
-    parser.add_argument("--sample-fps", type=float, default=2.0)
+    parser.add_argument("--sample-fps", type=float, default=4.0)
     parser.add_argument("--width", type=int, default=160)
     parser.add_argument("--height", type=int, default=90)
     args = parser.parse_args()
@@ -57,7 +57,9 @@ def main():
         parser.error("video produced fewer than two sampled frames")
     result = analyze_sampled_frames(np.stack(frames), args.sample_fps).to_dict()
     result["source_file"] = str(source)
-    result["note"] = "Scene boundaries and motion are candidate cues; verify with contact sheets."
+    result["note"] = ("cut_times are candidate boundaries; motion_scores are raw mean "
+                      "frame-change proxies (0..1), not character-motion recognition. "
+                      "Verify with contact sheets.")
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
