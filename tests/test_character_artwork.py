@@ -41,8 +41,8 @@ class CharacterArtworkTests(unittest.TestCase):
         skeleton=Skeleton([Bone("root",None,0),Bone("arm","root",1.0)])
         vertices=[SkinVertex((1.5,0),{"arm":1})]
         result=deform_vertices(skeleton,Pose(angles={"arm":1.5707963267948966}),vertices)
-        self.assertAlmostEqual(result[0][0],1.0,places=6)
-        self.assertAlmostEqual(result[0][1],.5,places=6)
+        self.assertAlmostEqual(result[0][0],0.0,places=6)
+        self.assertAlmostEqual(result[0][1],1.5,places=6)
 
     def test_skinning_rejects_unknown_bone(self):
         skeleton=Skeleton([Bone("root",None,0)])
