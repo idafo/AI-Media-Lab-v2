@@ -46,8 +46,11 @@ def compose(rgb, graph, t, masks=None, markers=None):
             feed = src if parallel else out
             def value(v):
                 return evaluate(v,t,markers)
-            opacity = value(node.get("opacity",1))
-            if not np.isfinite(opacity).all() if isinstance(opacity,np.ndarray) else not np.isfinite(opacity):
+            opacity = np.asarray(value(node.get("opacity",1)), dtype=np.float32)
+            if opacity.ndim != 0:
+                raise ValueError("opacity must be a scalar")
+            opacity = float(opacity)
+            if not np.isfinite(opacity):
                 raise ValueError("opacity must be finite")
             if not 0 <= opacity <= 1:
                 raise ValueError("opacity must be in [0,1]")
