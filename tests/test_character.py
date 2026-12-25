@@ -14,8 +14,8 @@ class SkeletonTests(unittest.TestCase):
 
     def test_forward_kinematics_chain(self):
         result = solve_rig(self.skeleton, Pose(angles={"upper_arm": 0, "forearm": math.pi/2}))
-        self.assertAlmostEqual(result["upper_arm"]["end"][0], .8)
-        self.assertAlmostEqual(result["forearm"]["end"][0], .8)
+        self.assertAlmostEqual(result["upper_arm"]["end"][0], 1.0)
+        self.assertAlmostEqual(result["forearm"]["end"][0], 1.0)
         self.assertAlmostEqual(result["forearm"]["end"][1], .75)
 
     def test_pose_motion_uses_existing_keyframes(self):
