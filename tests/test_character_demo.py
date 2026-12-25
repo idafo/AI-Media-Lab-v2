@@ -6,7 +6,7 @@ class CharacterDemoTests(unittest.TestCase):
     def test_demo_skeleton_has_single_connected_hierarchy(self):
         skeleton = build_demo_character()
         ordered = skeleton.topological_order()
-        self.assertEqual(len(ordered), 12)
+        self.assertEqual(len(ordered), 14)
         self.assertEqual(sum(b.parent is None for b in ordered), 1)
 
     def test_animation_manifest_is_json_compatible_and_loop_closed(self):
