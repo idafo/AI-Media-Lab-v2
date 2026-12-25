@@ -1,0 +1,84 @@
+import unittest
+import numpy as np
+
+from engine.keys import evaluate
+from engine.graph import REGISTRY, compose
+import effects
+
+
+class KeyframeTests(unittest.TestCase):
+    def test_linear_scalar_and_vector(self):
+        self.assertAlmostEqual(evaluate({"keys": [[0, 0], [2, 10]]}, 1), 5)
+        np.testing.assert_allclose(evaluate({"keys": [[0, [0, 2]], [2, [4, 6]]]}, 1), [2, 4])
+
+    def test_hold_and_exact_key(self):
+        spec = {"keys": [[0, 2, "hold"], [1, 8], [2, 10]]}
+        self.assertEqual(evaluate(spec, .5), 2)
+        self.assertEqual(evaluate(spec, 1), 8)
+        self.assertEqual(evaluate(spec, 5), 10)
+
+    def test_reject_duplicate_times(self):
+        with self.assertRaises(ValueError):
+            evaluate({"keys": [[0, 0], [0, 1]]}, .5)
+
+
+class GraphTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rgb = np.zeros((32, 48, 3), dtype=np.uint8)
+        cls.rgb[8:24, 12:36] = (220, 150, 70)
+
+    def test_effect_registry_loaded(self):
+        expected = {"deep_glow", "shine", "saber", "optical_flares", "edge_rays",
+                    "light_sweep", "turbulent_displacement", "shockwave",
+                    "energy_trails", "procedural_particles", "dark_hit"}
+        self.assertTrue(expected.issubset(REGISTRY))
+
+    def test_graph_is_shape_and_dtype_stable(self):
+        graph = {"nodes": [
+            {"effect": "deep_glow", "opacity": 0.7,
+             "params": {"threshold": 0.2, "radius": 0.08}},
+            {"effect": "saber", "opacity": 0.5,
+             "params": {"path": [[0.1, 0.5], [0.9, 0.5]], "width": 0.02}},
+        ]}
+        result = compose(self.rgb, graph, 0.5)
+        self.assertEqual(result.shape, self.rgb.shape)
+        self.assertEqual(result.dtype, np.uint8)
+        self.assertGreater(np.abs(result.astype(int) - self.rgb.astype(int)).sum(), 0)
+
+    def test_deterministic_particle_and_turbulence(self):
+        particles = REGISTRY["procedural_particles"]
+        a = particles(self.rgb.astype(np.float32) / 255, count=8, seed=41)
+        b = particles(self.rgb.astype(np.float32) / 255, count=8, seed=41)
+        np.testing.assert_array_equal(a, b)
+        turbulence = REGISTRY["turbulent_displacement"]
+        a = turbulence(self.rgb.astype(np.float32) / 255, phase=.7, seed=9)
+        b = turbulence(self.rgb.astype(np.float32) / 255, phase=.7, seed=9)
+        np.testing.assert_array_equal(a, b)
+
+    def test_all_effects_return_finite_rgb_layers(self):
+        base = self.rgb.astype(np.float32) / 255
+        calls = [
+            ("deep_glow", dict(radius=.08)),
+            ("shine", dict(source=(.5, .5), length=.3, samples=4)),
+            ("saber", dict(path=[[.1, .5], [.9, .5]], width=.02)),
+            ("optical_flares", dict(source=(.5, .5), size=.15)),
+            ("edge_rays", dict(source=(.5, .5), length=.2, samples=4)),
+            ("light_sweep", dict(position=.5, width=.1)),
+            ("turbulent_displacement", dict(phase=.4, scale=3, strength=.002)),
+            ("shockwave", dict(radius=.3, width=.1, strength=.002)),
+            ("energy_trails", dict(path=[[.1, .8], [.5, .5], [.9, .2]], progress=.8)),
+            ("procedural_particles", dict(count=8, seed=2)),
+            ("dark_hit", dict()),
+        ]
+        for name, kwargs in calls:
+            with self.subTest(effect=name):
+                out = REGISTRY[name](base, **kwargs)
+                self.assertEqual(out.shape, base.shape)
+                self.assertTrue(np.isfinite(out).all())
+                self.assertGreaterEqual(float(out.min()), 0)
+                self.assertLessEqual(float(out.max()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
