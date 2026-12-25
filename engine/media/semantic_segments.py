@@ -69,6 +69,19 @@ def group_semantic_segments(sample_times, categories, scores, radius: int = 1,
                     continue
             i = j
 
+    # Collapse an isolated short interior label when both surrounding runs
+    # agree. This removes one-frame semantic flicker without deleting samples:
+    # leading/trailing short intervals remain intact and are flagged below.
+    if min_frames > 1:
+        i = 1
+        while i < len(winners) - 1:
+            j = i + 1
+            while j < len(winners) and winners[j] == winners[i]:
+                j += 1
+            if (j - i) < min_frames and j < len(winners) and winners[i - 1] == winners[j]:
+                winners[i:j] = winners[i - 1]
+            i = j
+
     boundaries = [0]
     for i in range(1, len(winners)):
         if winners[i] != winners[i-1]:
