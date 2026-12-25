@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 import torch
 
-from engine.media.tracking import make_grid_queries, summarize_tracks
+from engine.media.tracking import summarize_tracks
 
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mpg", ".mpeg"}
@@ -137,8 +137,6 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
                 overlap: int, device: str):
     total = len(frames)
     height, width = frames.shape[1:3]
-    queries_np = make_grid_queries(width, height, grid_size=grid_size)
-    queries_base = torch.from_numpy(queries_np).to(device=device, dtype=torch.float32)
     windows = []
     start = 0
     while start < total - 1:
@@ -147,11 +145,12 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             break
         clip = torch.from_numpy(frames[start:end]).to(device=device)
         video = clip.permute(0, 3, 1, 2).unsqueeze(0).float()
-        queries = queries_base.unsqueeze(0)
         with torch.inference_mode():
-            pred_tracks, pred_visibility = model(video, queries=queries)
+            pred_tracks, pred_visibility = model(video, grid_size=grid_size)
         tracks = pred_tracks[0].detach().float().cpu().numpy()
         visibility = pred_visibility[0].detach().float().cpu().numpy()
+        if visibility.ndim == 3 and visibility.shape[-1] == 1:
+            visibility = visibility[..., 0]
         quality = summarize_tracks(tracks, visibility)
         windows.append({
             "start_frame": start, "end_frame": end,
