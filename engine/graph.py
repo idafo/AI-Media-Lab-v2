@@ -33,6 +33,10 @@ def blend(base, layer, mode, opacity):
 
 def compose(rgb, graph, t, masks=None, markers=None):
     from engine.keys import evaluate
+    if not isinstance(rgb, np.ndarray) or rgb.ndim != 3 or rgb.shape[2] != 3:
+        raise ValueError("rgb must be an HWC RGB image")
+    if rgb.dtype != np.uint8:
+        raise ValueError("rgb must use uint8 pixels")
     masks = {} if masks is None else masks
     def group(src, nodes, parallel=False):
         out = src
@@ -43,23 +47,38 @@ def compose(rgb, graph, t, masks=None, markers=None):
             def value(v):
                 return evaluate(v,t,markers)
             opacity = value(node.get("opacity",1))
+            if not np.isfinite(opacity).all() if isinstance(opacity,np.ndarray) else not np.isfinite(opacity):
+                raise ValueError("opacity must be finite")
             if not 0 <= opacity <= 1:
-                raise ValueError("opacity")
+                raise ValueError("opacity must be in [0,1]")
             if opacity == 0:
                 continue
             if "mask" in node:
+                if node["mask"] not in masks:
+                    raise ValueError(f"unknown mask: {node['mask']}")
                 mask = np.asarray(masks[node["mask"]],dtype=np.float32)
                 if mask.shape != src.shape[:2]:
                     raise ValueError("mask dimensions")
-                opacity = opacity*mask.clip(0,1)[...,None]
+                if not np.isfinite(mask).all() or np.any((mask < 0) | (mask > 1)):
+                    raise ValueError("mask must contain finite values in [0,1]")
+                opacity = opacity*mask[...,None]
             if "nodes" in node:
                 layer = group(feed,node["nodes"],node.get("parallel",False))
                 mode = "normal"
             else:
+                effect_name = node.get("effect")
+                if effect_name not in REGISTRY:
+                    raise ValueError(f"unknown effect: {effect_name}")
                 params = {k:value(v) for k,v in node.get("params",{}).items()}
-                layer = REGISTRY[node["effect"]](feed,**params)
+                layer = REGISTRY[effect_name](feed,**params)
                 mode = "screen"
+                layer = np.asarray(layer,dtype=np.float32)
+                if layer.shape != feed.shape:
+                    raise ValueError(f"{effect_name} returned invalid RGB layer shape")
+                if not np.isfinite(layer).all():
+                    raise ValueError(f"{effect_name} returned non-finite values")
+                if np.any((layer < 0) | (layer > 1)):
+                    raise ValueError(f"{effect_name} returned values outside [0,1]")
             out = blend(out,layer,node.get("mode",mode),opacity)
         return out
-    base = rgb.astype(np.float32)/255
-    return np.rint(group(base,graph["nodes"],graph.get("parallel",False)).clip(0,1)*255).astype(np.uint8)
+    return np.rint(group(rgb.astype(np.float32)/255,graph["nodes"],graph.get("parallel",False)).clip(0,1)*255).astype(np.uint8)
