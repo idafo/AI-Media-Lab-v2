@@ -11,6 +11,8 @@ if str(ROOT) not in sys.path:
 SIZES = {"360p": (640, 360), "720p": (1280, 720)}
 REPEATS = 7
 STAGES = ("stroke", "blur", "pool", "resize", "tint")
+STAGE_FUNCTIONS = {"stroke": "stroke", "blur": "blur", "pool": "pool",
+                   "resize": "_resize_halo", "tint": "tint"}
 
 
 def profile_size(width, height):
@@ -25,7 +27,7 @@ def profile_size(width, height):
     rgb[..., 2] = .15 + .2 * np.sin(x / 21) * np.cos(y / 17)
     rgb.clip(0, 1, out=rgb)
 
-    originals = {name: getattr(module, name) for name in STAGES}
+    originals = {stage: getattr(module, function) for stage, function in STAGE_FUNCTIONS.items()}
     samples = []
 
     def run_once():
@@ -43,7 +45,7 @@ def profile_size(width, height):
             return wrapped
 
         for name in STAGES:
-            setattr(module, name, make_wrapper(name, originals[name]))
+            setattr(module, STAGE_FUNCTIONS[name], make_wrapper(name, originals[name]))
 
         start = time.perf_counter()
         try:
@@ -55,7 +57,7 @@ def profile_size(width, height):
         finally:
             total = time.perf_counter() - start
             for name in STAGES:
-                setattr(module, name, originals[name])
+                setattr(module, STAGE_FUNCTIONS[name], originals[name])
 
         if output.shape != rgb.shape or not np.isfinite(output).all():
             raise RuntimeError("procedural_particles returned invalid output")
