@@ -120,8 +120,10 @@ def select_replenishment_queries(width: int, height: int, existing_xy: np.ndarra
     Returns CoTracker [N,3] queries at local frame zero. Existing tracks are
     carried separately; this only replenishes lost spatial coverage.
     """
-    if width < 16 or height < 16 or target_count < 1:
+    if width < 16 or height < 16 or target_count < 0:
         raise ValueError("invalid frame dimensions or target_count")
+    if target_count == 0:
+        return np.empty((0, 3), dtype=np.float32)
     existing = np.asarray(existing_xy, dtype=np.float32).reshape(-1, 2)
     candidates = make_grid_queries(width, height, grid_size=grid_size)[:, 1:3]
     chosen = []
