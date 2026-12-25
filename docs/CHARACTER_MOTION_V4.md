@@ -81,3 +81,11 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 - Mesh parts are created in bone-local XY with depth on local Z and parented to the corresponding armature bones.
 - The script accepts the same versioned JSON animation manifest and writes a separate `preview_v2.blend`.
 - This is a more coherent proxy-art pass, not finished anime character artwork or proof of final deformation quality. Blender-side visual inspection is still required; Python unit tests do not validate Blender geometry or the rendered silhouette.
+
+## Visual Character Preview V3 — world-space skinned proxy
+- Added `blender/build_character_preview_v3.py`; V1 and V2 remain untouched for comparison.
+- V3 builds silhouette geometry from the Python manifest's solved world-space bone endpoints. Geometry is no longer positioned with per-bone local parenting.
+- Each mesh is bound through an Armature modifier and explicit vertex groups, so the geometry follows the same rest skeleton and pose channels as the rig.
+- Arms and legs are placed from actual FK start/end coordinates; torso profile, neck, head, hands, joint overlays and boots are authored in scene coordinates.
+- This is a more reliable rig/art alignment test, but its limb pieces are still rigidly weighted per bone. Smooth multi-bone skinning, deformation painting, hand-drawn facial/hair artwork and true anime-quality character design remain later milestones.
+- V3 saves to a separate `preview_v3.blend`; it does not overwrite V1/V2 or change the production render path.
