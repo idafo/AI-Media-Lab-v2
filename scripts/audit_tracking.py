@@ -294,13 +294,60 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
     return windows
 
 
+def save_tracks_fhd(windows, times, scale_x: float, scale_y: float, output_path: Path):
+    """Save de-duplicated persistent tracks in original-source pixel coordinates."""
+    frame_parts, id_parts, xy_parts = [], [], []
+    for window in windows:
+        tracks = np.asarray(window["tracks"], dtype=np.float32)
+        visibility = np.asarray(window["visibility"], dtype=bool)
+        ids = np.asarray(window["track_ids"], dtype=np.int64)
+        start = int(window["start_frame"])
+        t_count, n_points = visibility.shape
+        frame_grid = np.broadcast_to(
+            np.arange(start, start + t_count, dtype=np.int32)[:, None],
+            (t_count, n_points)
+        )
+        id_grid = np.broadcast_to(ids[None, :], (t_count, n_points))
+        keep = visibility
+        frame_parts.append(frame_grid[keep])
+        id_parts.append(id_grid[keep])
+        xy = tracks.copy()
+        xy[..., 0] *= scale_x
+        xy[..., 1] *= scale_y
+        xy_parts.append(xy[keep])
+    if not frame_parts or sum(len(x) for x in frame_parts) == 0:
+        np.savez_compressed(output_path,
+            frame_indices=np.empty(0, np.int32),
+            times_sec=np.empty(0, np.float32),
+            track_ids=np.empty(0, np.int64),
+            xy_fhd=np.empty((0, 2), np.float32))
+        return
+    frame_idx = np.concatenate(frame_parts)
+    track_ids = np.concatenate(id_parts)
+    xy_fhd = np.concatenate(xy_parts)
+    # The overlap between windows intentionally repeats observations.
+    keys = np.rec.fromarrays([frame_idx, track_ids], names="frame,track")
+    _, unique_idx = np.unique(keys, return_index=True)
+    unique_idx.sort()
+    frame_idx, track_ids, xy_fhd = (
+        frame_idx[unique_idx], track_ids[unique_idx], xy_fhd[unique_idx]
+    )
+    np.savez_compressed(
+        output_path,
+        frame_indices=frame_idx.astype(np.int32),
+        times_sec=np.asarray(times, dtype=np.float32)[frame_idx],
+        track_ids=track_ids.astype(np.int64),
+        xy_fhd=xy_fhd.astype(np.float32),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="A video file or a directory searched recursively")
     parser.add_argument("--output", default="work/tracking_audit")
     parser.add_argument("--sample-fps", type=float, default=4.0)
-    parser.add_argument("--max-side", type=int, default=960,
-                        help="Inference working size; source resolution is preserved in metadata")
+    parser.add_argument("--max-side", type=int, default=1920,
+                        help="Requested inference size; defaults to native FHD, with automatic OOM fallback")
     parser.add_argument("--grid-size", type=int, default=20,
                         help="Automatic image-wide query grid: N x N points")
     parser.add_argument("--window-frames", type=int, default=24)
@@ -332,7 +379,7 @@ def main():
 
     manifest = {
         "engine": "AI Media Lab Universal Tracking Audit",
-        "engine_version": "0.2.0",
+        "engine_version": "0.3.0",
         "tracker": "facebookresearch/co-tracker:cotracker3_offline",
         "device": str(device),
         "settings": {
@@ -349,12 +396,38 @@ def main():
         print(f"[{index}/{len(videos)}] {path.name}")
         record = {"source_file": str(path), "status": "ok"}
         try:
-            frames, times, metadata = decode_samples(path, args.sample_fps, args.max_side)
-            windows, shots, cuts = track_video_by_shots(
-                model, frames, times, grid_size=args.grid_size,
-                window_frames=args.window_frames, overlap=args.overlap,
-                device=str(device), cut_threshold=args.cut_threshold,
-            )
+            # Start at the requested resolution (native FHD by default).
+            # If CUDA runs out of memory, retry this video at progressively
+            # smaller working sizes while keeping all exported coordinates in FHD.
+            last_error = None
+            windows = shots = cuts = None
+            metadata = None
+            for working_side in [args.max_side] + [
+                side for side in (1600, 1280, 960)
+                if side < args.max_side
+            ]:
+                try:
+                    frames, times, metadata = decode_samples(
+                        path, args.sample_fps, working_side
+                    )
+                    windows, shots, cuts = track_video_by_shots(
+                        model, frames, times, grid_size=args.grid_size,
+                        window_frames=args.window_frames, overlap=args.overlap,
+                        device=str(device), cut_threshold=args.cut_threshold,
+                    )
+                    metadata["requested_max_side"] = args.max_side
+                    metadata["effective_max_side"] = working_side
+                    break
+                except RuntimeError as exc:
+                    last_error = exc
+                    if "out of memory" not in str(exc).lower() or working_side == 960:
+                        raise
+                    print(f"  CUDA OOM at max-side={working_side}; retrying smaller.")
+                    del frames
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+            if windows is None:
+                raise RuntimeError(f"Tracking failed after resolution fallback: {last_error}")
             record.update(metadata)
             record["scene_cuts"] = cuts
             record["shots"] = shots
@@ -379,6 +452,11 @@ def main():
             preview = output / f"{safe_name(path)}_tracking_preview.jpg"
             make_preview(frames, windows, preview)
             record["preview_file"] = str(preview)
+            tracks_file = output / f"{safe_name(path)}_tracks_fhd.npz"
+            save_tracks_fhd(
+                windows, times, metadata["scale_x"], metadata["scale_y"], tracks_file
+            )
+            record["tracks_file"] = str(tracks_file)
         except Exception as exc:
             record["status"] = "error"
             record["error"] = f"{type(exc).__name__}: {exc}"
