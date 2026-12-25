@@ -3,6 +3,7 @@ import numpy as np
 
 from engine.keys import evaluate
 from engine.graph import REGISTRY, compose
+from effects.deep_glow import blur
 import effects
 
 
@@ -20,6 +21,20 @@ class KeyframeTests(unittest.TestCase):
     def test_reject_duplicate_times(self):
         with self.assertRaises(ValueError):
             evaluate({"keys": [[0, 0], [0, 1]]}, .5)
+
+
+class BlurTests(unittest.TestCase):
+    def test_preserves_constant_field(self):
+        image = np.full((9, 13), .37, dtype=np.float32)
+        np.testing.assert_allclose(blur(image, 2), image, atol=1e-6)
+
+    def test_impulse_response_is_centered_and_symmetric(self):
+        image = np.zeros((9, 9), dtype=np.float32)
+        image[4, 4] = 1
+        result = blur(image, 1)
+        self.assertEqual(np.unravel_index(np.argmax(result), result.shape), (4, 4))
+        np.testing.assert_allclose(result, result[::-1, :], atol=1e-7)
+        np.testing.assert_allclose(result, result[:, ::-1], atol=1e-7)
 
 
 class GraphTests(unittest.TestCase):
