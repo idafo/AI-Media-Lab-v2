@@ -15,7 +15,7 @@
 
 ## Phase 2 — AMV media and analysis pipeline
 - [ ] PTS-aware media inventory, metadata and reproducible source hashes.
-- [ ] Shot/scene segmentation and visual contact sheets.
+- [x] Initial low-resolution scene-cut and motion candidate analysis (contact-sheet verification still pending).
 - [ ] Motion/action analysis and tracking.
 - [x] Audio waveform, spectral-flux onset candidates, tempo hypotheses, beat grid and coarse energy summaries (initial CPU implementation; requires real-track validation).
 
