@@ -160,7 +160,7 @@ def main():
                     (18, 30), cv2.FONT_HERSHEY_SIMPLEX, .62, (235, 240, 250), 1, cv2.LINE_AA)
         frames.append(out)
 
-    # Four columns by two rows, 1280x360 contact sheet.
+    # Four columns by two rows, 2560x720 contact sheet.
     rows = [np.hstack(frames[i:i + 4]) for i in (0, 4)]
     sheet = np.vstack(rows)
     output_path = "/content/manga_fx_stack_preview.png"
