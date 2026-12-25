@@ -43,7 +43,7 @@ def make_rgb(width, height):
     return rgb.clip(0, 1)
 
 
-def optimized_tint(a, color, gain):
+def tint_optimized_inplace(a, color, gain):
     import numpy as np
     out = np.empty((*a.shape, 3), dtype=np.float32)
     np.multiply(a[..., None], np.asarray(color, dtype=np.float32), out=out)
@@ -88,10 +88,10 @@ def run_size(label, width, height):
     halo_ms, halo = median_ms(lambda: glow_components(rgb, threshold, radius))
 
     tint_only_ms, tint_only = median_ms(lambda: module.tint(halo, color, gain))
-    optimized_tint_ms, optimized_tint = median_ms(lambda: optimized_tint(halo, color, gain))
+    optimized_tint_ms, optimized_tint_out = median_ms(lambda: tint_optimized_inplace(halo, color, gain))
 
     cv_final_ms, cv_final = median_ms(
-        lambda: optimized_tint(cv_resize_float(halo, (height, width), cv2), color, gain)
+        lambda: tint_optimized_inplace(cv_resize_float(halo, (height, width), cv2), color, gain)
     )
 
     # Compare OpenCV's resize+tint against the original custom resize+tint output.
@@ -115,9 +115,9 @@ def run_size(label, width, height):
         "optimized_tint_only_ms": round(optimized_tint_ms, 2),
         "current_final_resize_plus_tint_ms": round(current_resize_ms, 2),
         "opencv_final_resize_plus_optimized_tint_ms": round(cv_final_ms, 2),
-        "optimized_tint_error_vs_current_tint": errors(optimized_tint),
+        "optimized_tint_error_vs_current_tint": errors(optimized_tint_out),
         "opencv_resize_pipeline_error_vs_baseline": errors(cv_final),
-        "all_finite": bool(np.isfinite(baseline).all() and np.isfinite(optimized_tint).all() and np.isfinite(cv_final).all()),
+        "all_finite": bool(np.isfinite(baseline).all() and np.isfinite(optimized_tint_out).all() and np.isfinite(cv_final).all()),
     }))
 
 
