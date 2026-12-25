@@ -22,13 +22,13 @@ Build controllable 2D character motion in Python, with Blender as an optional au
 2. Motion clips and Blender interchange manifest. (implemented; no Blender execution)
 3. Analytic two-bone IK with bend direction and unreachable-target handling. (implemented; unit-tested)
 4. Limb controller with IK/FK blending and direct-child validation. (implemented; unit-tested)
-5. Articulation: constraints, multi-limb coordination and drawing/deformation adapters.
-6. Character artwork/parts and masks; clean line preservation.
-7. Animation polish: anticipation, spacing, arcs, overlap, smear/impact drawings.
-8. Integration with Manga FX graph and visual QC.
-9. Approved safe preview render only after explicit one-time approval.
+5. Body mechanics foundation: weighted center of mass, support interval and bounded root balance correction. (implemented; unit-tested)\n6. Articulation: torso/pelvis/shoulder coordination, constraints and multi-limb control.
+7. Character artwork/parts and masks; clean line preservation.
+8. Animation polish: anticipation, spacing, arcs, overlap, smear/impact drawings.
+9. Integration with Manga FX graph and visual QC.
+10. Approved safe preview render only after explicit one-time approval.
 
-## Non-goals for this milestone
+## Body balance v1\n- Bone midpoint masses provide a deterministic 2D center-of-mass estimate.\n- Named support-bone endpoints define a horizontal support interval.\n- Optional root correction is horizontal, bounded and non-mutating; this is a kinematic aid, not a rigid-body physics simulation.\n\n## Non-goals for this milestone
 - No automatic Blender install or launch.
 - No render execution, no footage decoding, no GPU use.
 - No production renderer changes.
