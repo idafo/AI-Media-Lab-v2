@@ -245,9 +245,9 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
             next_track_id += len(track_ids)
             new_count = len(track_ids)
         else:
-            # Keep identities through short occlusions: extrapolate from the last
-            # visible observations at/before the overlap frame, rather than
-            # dropping every point that happens to be invisible on one frame.
+            # Keep only recent, plausible identities. The occlusion horizon is
+            # intentionally much shorter than the window overlap; stale points
+            # must not be extrapolated across long disappearances.
             previous_local = start - int(previous["start_frame"])
             carry_xy, carry_idx = recover_queries_at_window_start(
                 previous["tracks"], previous["visibility"], previous_local,
@@ -315,6 +315,7 @@ def track_video(model, frames, times, *, grid_size: int, window_frames: int,
                 backward_visibility = torch.flip(
                     reverse_visibility[0].detach().float().cpu(), dims=[0]
                 ).numpy()
+                del reverse_tracks, reverse_visibility
                 if backward_visibility.ndim == 3 and backward_visibility.shape[-1] == 1:
                     backward_visibility = backward_visibility[..., 0]
                 fb_report = forward_backward_consistency(
@@ -464,7 +465,7 @@ def main():
             "persistent_track_ids": True,
             "replenish_lost_points": True,
             "query_strategy": "Shi-Tomasi feature points + spatial grid fallback",
-            "occlusion_recovery": "last-visible velocity extrapolation; bounded by configured window overlap",
+            "occlusion_recovery": "last-visible velocity extrapolation; capped by max_occlusion_gap, independently of window overlap",
             "identity_policy": "preserve IDs within a shot; reset only at detected hard cuts",
             "window_strategy": "16-frame windows with 8-frame overlap by default",
             "max_occlusion_gap": args.max_occlusion_gap,
