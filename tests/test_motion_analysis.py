@@ -28,6 +28,7 @@ class OpticalFlowTests(unittest.TestCase):
         result = analyze_optical_flow(np.stack(frames), 4.0)
         self.assertGreater(max(result.local_motion_p90), 0.0)
         self.assertEqual(len(result.camera_speed), 2)
+        self.assertTrue(all(0.0 <= value <= 1.0 for value in result.motion_ratio))
 
     def test_rejects_invalid_input(self):
         with self.assertRaises(ValueError):
