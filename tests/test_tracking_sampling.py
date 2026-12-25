@@ -1,0 +1,57 @@
+import unittest
+import numpy as np
+
+from engine.media.tracking_sampling import (
+    adaptive_feature_queries, recover_queries_at_window_start,
+)
+
+
+class AdaptiveSamplingTests(unittest.TestCase):
+    def test_feature_queries_are_valid_and_inside_fhd_frame(self):
+        image = np.zeros((1080, 1920, 3), np.uint8)
+        image[200:800:24, 200:1700:24] = 255
+        queries = adaptive_feature_queries(image, 120, grid_size=20)
+        self.assertGreater(len(queries), 60)
+        self.assertEqual(queries.shape[1], 3)
+        self.assertTrue(np.all(queries[:, 0] == 0))
+        self.assertTrue(np.all(queries[:, 1] >= 0))
+        self.assertTrue(np.all(queries[:, 1] < 1920))
+        self.assertTrue(np.all(queries[:, 2] >= 0))
+        self.assertTrue(np.all(queries[:, 2] < 1080))
+
+    def test_replenishment_avoids_existing_tracks(self):
+        image = np.random.default_rng(4).integers(0, 256, (360, 640, 3), dtype=np.uint8)
+        existing = np.array([[320, 180], [100, 100]], np.float32)
+        queries = adaptive_feature_queries(image, 40, existing, grid_size=12)
+        for point in queries[:, 1:3]:
+            self.assertGreaterEqual(np.min(np.linalg.norm(existing - point, axis=1)), 1.0)
+
+    def test_occluded_track_is_extrapolated_for_short_gap(self):
+        tracks = np.zeros((6, 2, 2), np.float32)
+        tracks[:, 0, 0] = np.arange(6) * 3
+        tracks[:, 1, 0] = np.arange(6) * 5
+        visibility = np.ones((6, 2), bool)
+        visibility[4, 0] = False
+        visibility[2:5, 1] = False
+        xy, ids = recover_queries_at_window_start(
+            tracks, visibility, 4, 100, 100, max_occlusion_gap=2
+        )
+        self.assertEqual(ids.tolist(), [0])
+        self.assertAlmostEqual(float(xy[0, 0]), 12.0, places=4)
+
+    def test_long_lost_and_out_of_frame_tracks_are_dropped(self):
+        tracks = np.zeros((6, 2, 2), np.float32)
+        tracks[:, 0, 0] = np.arange(6) * 4
+        tracks[:, 1, 0] = 200
+        visibility = np.zeros((6, 2), bool)
+        visibility[0, 0] = True
+        visibility[4, 1] = True
+        xy, ids = recover_queries_at_window_start(
+            tracks, visibility, 5, 100, 100, max_occlusion_gap=2
+        )
+        self.assertEqual(ids.tolist(), [])
+        self.assertEqual(xy.shape, (0, 2))
+
+
+if __name__ == "__main__":
+    unittest.main()
