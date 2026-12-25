@@ -6,6 +6,7 @@ Geometry is authored in normalized character-local coordinates (x right, y up).
 from dataclasses import dataclass, asdict
 import math
 from typing import Iterable
+import re
 
 
 _ALLOWED_ROLES = {
@@ -36,6 +37,41 @@ class VectorShape:
                 raise ValueError("shape points must be finite 2D coordinates")
         if self.fill is None and self.stroke is None:
             raise ValueError("shape must define a fill or stroke")
+        if not math.isfinite(float(self.stroke_width)) or self.stroke_width < 0:
+            raise ValueError("stroke_width must be finite and non-negative")
+        if self.stroke is None and self.stroke_width != 0:
+            raise ValueError("stroke_width requires a stroke color")
+        names = [name for name, _ in self.bone_weights]
+        if len(names) != len(set(names)):
+            raise ValueError("bone weight names must be unique")
+        if any(not name or not math.isfinite(float(weight)) or weight < 0
+               for name, weight in self.bone_weights):
+            raise ValueError("bone weights must have names and finite non-negative values")
+        if self.bone_weights and sum(w for _, w in self.bone_weights) <= 0:
+            raise ValueError("bone weights must have a positive sum")
+
+
+@dataclass(frozen=True)
+class VectorPath:
+    """Editable SVG path data in the same normalized y-up canvas as VectorShape."""
+    shape_id: str
+    path_data: str
+    fill: str | None = None
+    stroke: str | None = None
+    stroke_width: float = 0.0
+    bone_weights: tuple[tuple[str, float], ...] = ()
+
+    def __post_init__(self):
+        if not self.shape_id or self.shape_id.strip() != self.shape_id:
+            raise ValueError("shape_id must be a non-empty trimmed string")
+        if not isinstance(self.path_data, str) or not self.path_data.strip():
+            raise ValueError("path_data must be a non-empty SVG path")
+        if not re.fullmatch(r"[MmLlHhVvCcSsQqTtAaZz0-9eE+.,\\s-]+", self.path_data):
+            raise ValueError("path_data contains unsupported SVG path syntax")
+        if not re.match(r"\\s*[Mm]", self.path_data):
+            raise ValueError("SVG path must begin with a move command")
+        if self.fill is None and self.stroke is None:
+            raise ValueError("path must define a fill or stroke")
         if not math.isfinite(float(self.stroke_width)) or self.stroke_width < 0:
             raise ValueError("stroke_width must be finite and non-negative")
         if self.stroke is None and self.stroke_width != 0:
