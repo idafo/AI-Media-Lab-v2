@@ -98,3 +98,77 @@ def summarize_tracks(tracks: np.ndarray, visibility: np.ndarray,
         median_step_px=median_step,
         valid=bool(valid),
     )
+
+
+def make_query_tensor(points: np.ndarray) -> np.ndarray:
+    """Validate CoTracker query points in [N,3] (t,x,y) format."""
+    q = np.asarray(points, dtype=np.float32)
+    if q.ndim != 2 or q.shape[1] != 3 or q.shape[0] == 0:
+        raise ValueError("queries must have shape [N,3] and contain at least one point")
+    if not np.isfinite(q).all():
+        raise ValueError("queries contain non-finite values")
+    if np.any(q[:, 0] < 0):
+        raise ValueError("query frame indices must be non-negative")
+    return q
+
+
+def select_replenishment_queries(width: int, height: int, existing_xy: np.ndarray,
+                                 target_count: int, *, grid_size: int = 20,
+                                 min_distance: float = 18.0) -> np.ndarray:
+    """Select new generic grid points away from already-carried track points.
+
+    Returns CoTracker [N,3] queries at local frame zero. Existing tracks are
+    carried separately; this only replenishes lost spatial coverage.
+    """
+    if width < 16 or height < 16 or target_count < 1:
+        raise ValueError("invalid frame dimensions or target_count")
+    existing = np.asarray(existing_xy, dtype=np.float32).reshape(-1, 2)
+    candidates = make_grid_queries(width, height, grid_size=grid_size)[:, 1:3]
+    chosen = []
+    for point in candidates:
+        if existing.size and np.min(np.linalg.norm(existing - point, axis=1)) < min_distance:
+            continue
+        if chosen and np.min(np.linalg.norm(np.asarray(chosen) - point, axis=1)) < min_distance:
+            continue
+        chosen.append(point)
+        if len(chosen) >= target_count:
+            break
+    if not chosen:
+        return np.empty((0, 3), dtype=np.float32)
+    xy = np.asarray(chosen, dtype=np.float32)
+    return np.column_stack([np.zeros(len(xy), dtype=np.float32), xy])
+
+
+def summarize_track_lifetimes(windows: list[dict], times: np.ndarray) -> dict:
+    """Aggregate persistent point IDs across overlapping windows."""
+    observations: dict[int, dict[float, bool]] = {}
+    for window in windows:
+        ids = np.asarray(window.get("track_ids", []), dtype=np.int64)
+        vis = np.asarray(window.get("visibility", []), dtype=bool)
+        start, end = int(window["start_frame"]), int(window["end_frame"])
+        local_times = np.asarray(times[start:end], dtype=np.float64)
+        if vis.ndim != 2 or vis.shape[1] != len(ids):
+            continue
+        for point_idx, track_id in enumerate(ids):
+            bucket = observations.setdefault(int(track_id), {})
+            for timestamp, is_visible in zip(local_times, vis[:, point_idx]):
+                bucket[round(float(timestamp), 6)] = bool(
+                    bucket.get(round(float(timestamp), 6), False) or is_visible
+                )
+    lifetimes = []
+    visible_sample_counts = []
+    for bucket in observations.values():
+        visible_times = sorted(t for t, visible in bucket.items() if visible)
+        visible_sample_counts.append(len(visible_times))
+        if len(visible_times) >= 2:
+            lifetimes.append(visible_times[-1] - visible_times[0])
+        else:
+            lifetimes.append(0.0)
+    arr = np.asarray(lifetimes, dtype=np.float32)
+    return {
+        "unique_track_ids": int(len(observations)),
+        "median_lifetime_sec": float(np.median(arr)) if arr.size else 0.0,
+        "p90_lifetime_sec": float(np.percentile(arr, 90)) if arr.size else 0.0,
+        "mean_lifetime_sec": float(np.mean(arr)) if arr.size else 0.0,
+        "tracks_visible_at_2plus_samples": int(sum(n >= 2 for n in visible_sample_counts)),
+    }
