@@ -5,7 +5,6 @@ Geometry is authored in normalized character-local coordinates (x right, y up).
 """
 from dataclasses import dataclass, asdict
 import math
-from typing import Iterable
 import re
 
 
@@ -91,7 +90,7 @@ class ArtworkLayer:
     """A compositing layer; order in CharacterArtwork.layers is back-to-front."""
     name: str
     role: str
-    shapes: tuple[VectorShape, ...]
+    shapes: tuple[VectorShape | VectorPath, ...]
     opacity: float = 1.0
     visible: bool = True
     blend_mode: str = "normal"
