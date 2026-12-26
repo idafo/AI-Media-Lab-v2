@@ -134,22 +134,25 @@ def waft(a,r):
 def glue(a,r):
     from engine.media.tracking_lightglue import LightGlueBackend
     info=meta(r);d=np.load(r/"tap.npz")
-    xy=d["xy_work"];visible=d["visible"];q=np.load(r/"query.npy")
+    xy=d["xy_work"];visible=d["visible"]
     model=LightGlueBackend()
     found=np.full_like(xy,np.nan);conf=np.full(visible.shape,np.nan,np.float32)
-    first=cv2.cvtColor(frame(r,0),cv2.COLOR_BGR2RGB)
     for i in range(1,info["frames"]):
-        if not np.any(~visible[i]&visible[0]):continue
+        missing=np.flatnonzero(~visible[i]&visible[:i].any(0))
+        if not len(missing):continue
         second=cv2.cvtColor(frame(r,i),cv2.COLOR_BGR2RGB)
-        src,dst,scores=model.match(first,second)
-        if len(src)==0:continue
-        scores=np.asarray(scores).reshape(-1)
-        if len(scores)!=len(src):raise RuntimeError("LightGlue score shape mismatch")
-        dist=np.linalg.norm(q[:,None]-src[None],axis=-1)
-        nearest=dist.argmin(1);unique=np.bincount(nearest,minlength=len(src))
-        for j,k in enumerate(nearest):
-            if visible[0,j] and not visible[i,j] and dist[j,k]<=a.glue_px and scores[k]>=a.glue_score and unique[k]==1:
-                found[i,j]=dst[k];conf[i,j]=scores[k]
+        # Match against recent frames, not exclusively frame zero.
+        for k in sorted(set([max(0,i-1),max(0,i-4),max(0,i-8)]),reverse=True):
+            ids=missing[visible[k,missing]&~np.isfinite(found[i,missing]).all(1)]
+            if not len(ids):continue
+            first=cv2.cvtColor(frame(r,k),cv2.COLOR_BGR2RGB)
+            src,dst,scores=model.match(first,second)
+            if not len(src):continue
+            dist=np.linalg.norm(xy[k,ids,None]-src[None],axis=-1)
+            nearest=dist.argmin(1);unique=np.bincount(nearest,minlength=len(src))
+            for j,m in enumerate(nearest):
+                if dist[j,m]<=a.glue_px and scores[m]>=a.glue_score and unique[m]==1:
+                    found[i,ids[j]]=dst[m];conf[i,ids[j]]=scores[m]
     np.savez_compressed(r/"recovery_candidates.npz",xy_work=found,
         xy_source=source_xy(found,info["work_hw"],info["source_hw"]),score=conf)
     print("Unverified recovery candidates",int(np.isfinite(found).all(2).sum()),flush=True)
@@ -168,7 +171,9 @@ def report(a,r):
         result["unique_track_ids"]=int(d["visible"].shape[1])
     if (r/"fusion.npz").exists():
         d=np.load(r/"fusion.npz")
-        result["verified_fraction_excluding_first_frame"]=float(d["verified"][1:].mean())
+        result["verified_per_frame"]=d["verified"].sum(1).tolist()
+        eligible=d["visible"][1:] & d["visible"][:-1]
+        result["verified_fraction_of_joint_visible"]=float(d["verified"][1:].sum()/max(1,eligible.sum()))
         vals=d["residual_work_px"];vals=vals[np.isfinite(vals)]
         result["median_residual_work_px"]=float(np.median(vals)) if len(vals) else None
     if (r/"recovery_candidates.npz").exists():
