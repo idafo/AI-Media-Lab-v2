@@ -177,7 +177,7 @@ def main():
     def waft_weights():
         if not a.skip_downloads:
             if not waft_ckpt.exists() or waft_ckpt.stat().st_size<100_000:
-                run([py,"-m","gdown","--id",WAFT_GDRIVE,"-O",waft_ckpt],
+                run([py,"-m","gdown","https://drive.google.com/uc?id="+WAFT_GDRIVE,"-O",waft_ckpt],
                     logs/"download_waft.log")
             download(DEPTH_URL,depth)
         for file in (waft_ckpt,depth):
