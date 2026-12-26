@@ -19,6 +19,7 @@ def source_xy(x,working,source):
 def prepare(a,r):
     cap=cv2.VideoCapture(a.video)
     if not cap.isOpened():raise RuntimeError("Cannot open input video")
+    if a.start_frame:cap.set(cv2.CAP_PROP_POS_FRAMES,a.start_frame)
     h0,w0=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     fps=float(cap.get(cv2.CAP_PROP_FPS))
     if min(h0,w0)<=0:raise RuntimeError("Invalid source dimensions")
@@ -50,7 +51,7 @@ def prepare(a,r):
     q=q.reshape(-1,2).astype("float32")
     np.save(r/"query.npy",q)
     info={"video":a.video,"source_hw":[h0,w0],"work_hw":[h,w],
-        "fps":fps,"frames":count,"points":len(q),"sampled_head_only":True,
+        "fps":fps,"start_frame":a.start_frame,"frames":count,"points":len(q),"sampled_head_only":True,
         "frame_diffs":cuts,"hard_cut_threshold":a.cut_diff,
         "note":"V8 single-shot diagnostic only. No rendering or masks."}
     (r/"metadata.json").write_text(json.dumps(info,indent=2))
@@ -200,7 +201,7 @@ def report(a,r):
     result={"metadata":info,"stages":status,
         "limitations":["Single head shot, not universal video benchmark",
         "No external ground truth: agreement != pixel accuracy",
-        "LightGlue candidates are NEVER accepted into tracks",
+        "Only independently corroborated one-frame recoveries are accepted",
         "No masks, full renders, or source modification"]}
     if (r/"tap.npz").exists():
         d=np.load(r/"tap.npz");result["tap_visible"]=float(d["visible"][:,:info["points"]].mean())
@@ -220,6 +221,15 @@ def report(a,r):
         d=np.load(r/"final_tracks.npz")
         result["accepted_recoveries"]=int(d["recovered"].sum())
         result["final_verified_per_frame"]=d["verified"].sum(1).tolist()
+        v=d["visible"]; birth=d["birth_frame"]; eligible=np.arange(len(v))[:,None]>=birth[None,:]
+        result["post_birth_visibility"]=float(v.sum()/max(1,eligible.sum()))
+        result["mean_visible_points"]=float(v.sum(1).mean())
+        result["mean_verified_points"]=float(d["verified"][1:].sum(1).mean())
+        runs=np.zeros(v.shape[1],int); longest=runs.copy()
+        for row in v:
+            runs=np.where(row,runs+1,0);longest=np.maximum(longest,runs)
+        result["median_contiguous_lifetime_sec"]=float(np.median(longest)/max(info["fps"],1e-6))
+        result["initial_cohort_end_survival"]=float(v[-1,:info["points"]].mean())
     (r/"report.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
     print("Report saved",flush=True)
 
@@ -229,6 +239,7 @@ def main():
     p.add_argument("--output",required=True)
     p.add_argument("--video",default="")
     p.add_argument("--frames",type=int,default=24)
+    p.add_argument("--start-frame",type=int,default=0)
     p.add_argument("--max-side",type=int,default=768)
     p.add_argument("--points",type=int,default=128)
     p.add_argument("--cut-diff",type=float,default=48)
