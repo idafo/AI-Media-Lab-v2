@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--max-side",type=int,default=768)
     parser.add_argument("--points",type=int,default=128)
     parser.add_argument("--video-index",type=int,default=0)
+    parser.add_argument("--start-frame",type=int,default=0)
     parser.add_argument("--skip-install",action="store_true")
     parser.add_argument("--skip-downloads",action="store_true")
     a=parser.parse_args()
@@ -162,7 +163,7 @@ def main():
         if not videos:raise RuntimeError("No videos in "+str(a.assets))
         state["selected_video"]=str(videos[a.video_index]);state["video_count"]=len(videos)
         stage("prepare",["--video",videos[a.video_index],"--frames",a.frames,
-            "--max-side",a.max_side,"--points",a.points])
+            "--max-side",a.max_side,"--points",a.points,"--start-frame",a.start_frame])
     if not attempt("prepare",prepare):return 5
 
     tap=cache/"tapnextpp_512.ckpt"
