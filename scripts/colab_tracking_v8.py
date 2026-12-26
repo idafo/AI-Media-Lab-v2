@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--video-index",type=int,default=0)
     parser.add_argument("--start-frame",type=int,default=0)
     parser.add_argument("--skip-install",action="store_true")
+    parser.add_argument("--setup-only",action="store_true",help="Prepare isolated environment and model weights only")
     parser.add_argument("--skip-downloads",action="store_true")
     a=parser.parse_args()
     root=pathlib.Path(a.output).resolve();root.mkdir(parents=True,exist_ok=True)
@@ -164,7 +165,7 @@ def main():
         state["selected_video"]=str(videos[a.video_index]);state["video_count"]=len(videos)
         stage("prepare",["--video",videos[a.video_index],"--frames",a.frames,
             "--max-side",a.max_side,"--points",a.points,"--start-frame",a.start_frame])
-    if not attempt("prepare",prepare):return 5
+    if not a.setup_only and not attempt("prepare",prepare):return 5
 
     tap=cache/"tapnextpp_512.ckpt"
     waft_ckpt=pathlib.Path(a.waft_checkpoint) if a.waft_checkpoint else cache/"waft_a1_adaptation.pth"
@@ -181,7 +182,15 @@ def main():
             if not waft_ckpt.exists() or waft_ckpt.stat().st_size<100_000:
                 run([py,"-m","gdown","https://drive.google.com/uc?id="+WAFT_GDRIVE,"-O",waft_ckpt],
                     logs/"download_waft.log")
-            download(DEPTH_URL,depth)
+            if a.setup_only:
+                cached_depth=cache/"depth_anything_v2_vits.pth"
+                if depth.exists() and depth.stat().st_size>100_000 and not cached_depth.exists():
+                    temp=cached_depth.with_suffix(".part");shutil.copyfile(depth,temp);temp.replace(cached_depth)
+                download(DEPTH_URL,cached_depth)
+                depth.parent.mkdir(parents=True,exist_ok=True)
+                if not depth.exists() or depth.stat().st_size!=cached_depth.stat().st_size:
+                    temp=depth.with_suffix(".part");shutil.copyfile(cached_depth,temp);temp.replace(depth)
+            else:download(DEPTH_URL,depth)
         for file in (waft_ckpt,depth):
             if not file.exists() or file.stat().st_size<100_000:
                 raise RuntimeError("Missing or short WAFT weight file "+str(file))
@@ -190,6 +199,9 @@ def main():
 
     tap_weights_ok=attempt("tap_weights",tap_weights)
     waft_weights_ok=attempt("waft_weights",waft_weights)
+    if a.setup_only:
+        state["status"]="setup_complete" if tap_weights_ok and waft_weights_ok else "setup_failed"
+        save();return 0 if state["status"]=="setup_complete" else 6
     if tap_weights_ok:
         track_ok=attempt("tap",lambda:stage("tap",["--tap-checkpoint",tap]))
     else:
