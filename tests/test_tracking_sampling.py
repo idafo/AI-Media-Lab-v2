@@ -62,6 +62,18 @@ class AdaptiveSamplingTests(unittest.TestCase):
         self.assertEqual(ids.tolist(), [])
         self.assertEqual(xy.shape, (0, 2))
 
+    def test_carry_selection_caps_and_spreads_tracks(self):
+        from engine.media.tracking_sampling import select_stable_carry_points
+        tracks = np.zeros((8, 4, 2), np.float32)
+        visibility = np.ones((8, 4), bool)
+        xy = np.array([[10, 10], [12, 12], [80, 80], [150, 150]], np.float32)
+        selected = select_stable_carry_points(
+            tracks, visibility, 7, np.arange(4), xy,
+            max_points=2, min_distance=20,
+        )
+        self.assertEqual(len(selected), 2)
+        self.assertNotEqual(int(selected[0]), int(selected[1]))
+
     def test_long_lost_and_out_of_frame_tracks_are_dropped(self):
         tracks = np.zeros((6, 2, 2), np.float32)
         tracks[:, 0, 0] = np.arange(6) * 4
