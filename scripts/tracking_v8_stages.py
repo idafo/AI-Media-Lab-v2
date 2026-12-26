@@ -1,0 +1,177 @@
+"""V8 bounded multi-backend diagnostic. Each stage runs in a fresh process."""
+import argparse, json, sys
+from pathlib import Path
+import cv2
+import numpy as np
+
+def meta(root):
+    return json.loads((root/"metadata.json").read_text())
+
+def frame(root,i):
+    a=cv2.imread(str(root/"frames"/f"{i:05d}.png"))
+    if a is None: raise RuntimeError(f"Missing frame {i}")
+    return a
+
+def source_xy(x,working,source):
+    h,w=working; sh,sw=source
+    return (np.asarray(x,dtype=np.float32)+.5)*np.array([sw/w,sh/h],np.float32)-.5
+
+def prepare(a,r):
+    cap=cv2.VideoCapture(a.video)
+    if not cap.isOpened():raise RuntimeError("Cannot open input video")
+    h0,w0=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    fps=float(cap.get(cv2.CAP_PROP_FPS))
+    if min(h0,w0)<=0:raise RuntimeError("Invalid source dimensions")
+    scale=min(1.,a.max_side/max(h0,w0))
+    h,w=max(16,round(h0*scale)),max(16,round(w0*scale))
+    (r/"frames").mkdir(exist_ok=True,parents=True)
+    count=0;prev=None;cuts=[]
+    try:
+        for i in range(a.frames):
+            ok,bgr=cap.read()
+            if not ok:break
+            if bgr.shape[:2]!=(h0,w0):raise RuntimeError("Unexpected resolution change")
+            if (h,w)!=(h0,w0):bgr=cv2.resize(bgr,(w,h),interpolation=cv2.INTER_AREA)
+            gray=cv2.cvtColor(bgr,cv2.COLOR_BGR2GRAY)
+            if prev is not None:
+                d=float(cv2.absdiff(gray,prev).mean())
+                cuts.append(d)
+                if d>a.cut_diff:break
+            if not cv2.imwrite(str(r/"frames"/f"{i:05d}.png"),bgr):
+                raise RuntimeError("Could not save frame")
+            prev=gray;count+=1
+    finally:
+        cap.release()
+    if count<2:raise RuntimeError("Not enough frames in first shot")
+    bgr=frame(r,0)
+    q=cv2.goodFeaturesToTrack(cv2.cvtColor(bgr,cv2.COLOR_BGR2GRAY),
+        maxCorners=a.points,qualityLevel=.01,minDistance=max(5.,w/150.),blockSize=7)
+    if q is None or len(q)<4:raise RuntimeError("Not enough features")
+    q=q.reshape(-1,2).astype("float32")
+    np.save(r/"query.npy",q)
+    info={"video":a.video,"source_hw":[h0,w0],"work_hw":[h,w],
+        "fps":fps,"frames":count,"points":len(q),"sampled_head_only":True,
+        "frame_diffs":cuts,"hard_cut_threshold":a.cut_diff,
+        "note":"V8 single-shot diagnostic only. No rendering or masks."}
+    (r/"metadata.json").write_text(json.dumps(info,indent=2))
+    print("Prepared",count,"frames;",len(q),"points",flush=True)
+
+def tap(a,r):
+    from engine.media.tracking_neural import TAPNextBackend
+    info=meta(r);q=np.load(r/"query.npy")
+    model=TAPNextBackend(a.tap_checkpoint,resolution=a.resolution)
+    xy=[];visible=[]
+    for i in range(info["frames"]):
+        x,v=model.step(frame(r,i),q if i==0 else None)
+        if x.shape!=q.shape or v.shape!=(len(q),):raise RuntimeError("TAP shape mismatch")
+        xy.append(x);visible.append(v)
+    xy=np.asarray(xy,np.float32);v=np.asarray(visible,bool)
+    np.savez_compressed(r/"tap.npz",xy_work=xy,
+        xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),visible=v)
+    print("TAP visibility",float(v.mean()),flush=True)
+
+def sample_flow(flow,points):
+    h,w=flow.shape[:2]
+    p=np.asarray(points,np.float32)
+    ok=np.isfinite(p).all(1)&(p[:,0]>=0)&(p[:,1]>=0)&(p[:,0]<w-1)&(p[:,1]<h-1)
+    out=np.full_like(p,np.nan)
+    if np.any(ok):
+        x=p[ok,0].reshape(-1,1);y=p[ok,1].reshape(-1,1)
+        delta=cv2.remap(flow,x,y,cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        out[ok]=p[ok]+delta[:,0]
+    ok &= np.isfinite(out).all(1)&(out[:,0]>=0)&(out[:,1]>=0)&(out[:,0]<w)&(out[:,1]<h)
+    return out,ok
+
+def waft(a,r):
+    sys.path.insert(0,str(Path(a.waft_repo).resolve()))
+    from engine.media.tracking_neural import WAFTBackend
+    from engine.media.tracking_fusion import fuse_step
+    info=meta(r);data=np.load(r/"tap.npz")
+    xy=data["xy_work"];visible=data["visible"]
+    model=WAFTBackend(a.waft_config,a.waft_checkpoint)
+    verified=np.zeros_like(visible,bool)
+    residual=np.full(visible.shape,np.nan,np.float32)
+    cycle=np.full(visible.shape,np.nan,np.float32)
+    for i in range(1,info["frames"]):
+        first=frame(r,i-1);second=frame(r,i)
+        predicted,good=sample_flow(model.flow(first,second),xy[i-1])
+        returned,backgood=sample_flow(model.flow(second,first),predicted)
+        err=np.linalg.norm(returned-xy[i-1],axis=1)
+        valid=good&backgood&visible[i-1]&(err<=a.fb_px)
+        _,_,passed,res=fuse_step(xy[i],visible[i],predicted,valid,
+                                  tolerance_px=a.tolerance_px)
+        verified[i]=passed;residual[i]=res;cycle[i]=err
+        print("WAFT",i,"/",info["frames"]-1,"verified",int(passed.sum()),flush=True)
+    np.savez_compressed(r/"fusion.npz",xy_work=xy,
+        xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),
+        visible=visible,verified=verified,residual_work_px=residual,
+        flow_cycle_work_px=cycle)
+
+def glue(a,r):
+    from engine.media.tracking_lightglue import LightGlueBackend
+    info=meta(r);d=np.load(r/"tap.npz")
+    xy=d["xy_work"];visible=d["visible"];q=np.load(r/"query.npy")
+    model=LightGlueBackend()
+    found=np.full_like(xy,np.nan);conf=np.full(visible.shape,np.nan,np.float32)
+    first=cv2.cvtColor(frame(r,0),cv2.COLOR_BGR2RGB)
+    for i in range(1,info["frames"]):
+        if not np.any(~visible[i]&visible[0]):continue
+        second=cv2.cvtColor(frame(r,i),cv2.COLOR_BGR2RGB)
+        src,dst,scores=model.match(first,second)
+        if len(src)==0:continue
+        scores=np.asarray(scores).reshape(-1)
+        if len(scores)!=len(src):raise RuntimeError("LightGlue score shape mismatch")
+        dist=np.linalg.norm(q[:,None]-src[None],axis=-1)
+        nearest=dist.argmin(1);unique=np.bincount(nearest,minlength=len(src))
+        for j,k in enumerate(nearest):
+            if visible[0,j] and not visible[i,j] and dist[j,k]<=a.glue_px and scores[k]>=a.glue_score and unique[k]==1:
+                found[i,j]=dst[k];conf[i,j]=scores[k]
+    np.savez_compressed(r/"recovery_candidates.npz",xy_work=found,
+        xy_source=source_xy(found,info["work_hw"],info["source_hw"]),score=conf)
+    print("Unverified recovery candidates",int(np.isfinite(found).all(2).sum()),flush=True)
+
+def report(a,r):
+    info=meta(r)
+    status=json.loads((r/"stages.json").read_text()) if (r/"stages.json").exists() else {}
+    result={"metadata":info,"stages":status,
+        "limitations":["Single head shot, not universal video benchmark",
+        "No external ground truth: agreement != pixel accuracy",
+        "LightGlue candidates are NEVER accepted into tracks",
+        "No masks, full renders, or source modification"]}
+    if (r/"tap.npz").exists():
+        d=np.load(r/"tap.npz");result["tap_visible"]=float(d["visible"].mean())
+    if (r/"fusion.npz").exists():
+        d=np.load(r/"fusion.npz")
+        result["verified_fraction_excluding_first_frame"]=float(d["verified"][1:].mean())
+        vals=d["residual_work_px"];vals=vals[np.isfinite(vals)]
+        result["median_residual_work_px"]=float(np.median(vals)) if len(vals) else None
+    if (r/"recovery_candidates.npz").exists():
+        d=np.load(r/"recovery_candidates.npz")
+        result["unverified_recovery_candidates"]=int(np.isfinite(d["xy_work"]).all(2).sum())
+    (r/"report.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
+    print("Report saved",flush=True)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--stage",required=True,choices=["prepare","tap","waft","glue","report"])
+    p.add_argument("--output",required=True)
+    p.add_argument("--video",default="")
+    p.add_argument("--frames",type=int,default=24)
+    p.add_argument("--max-side",type=int,default=768)
+    p.add_argument("--points",type=int,default=128)
+    p.add_argument("--cut-diff",type=float,default=48)
+    p.add_argument("--tap-checkpoint",default="")
+    p.add_argument("--resolution",type=int,default=512)
+    p.add_argument("--waft-repo",default="")
+    p.add_argument("--waft-config",default="")
+    p.add_argument("--waft-checkpoint",default="")
+    p.add_argument("--fb-px",type=float,default=3)
+    p.add_argument("--tolerance-px",type=float,default=3)
+    p.add_argument("--glue-px",type=float,default=2)
+    p.add_argument("--glue-score",type=float,default=.8)
+    a=p.parse_args()
+    if a.frames<2 or a.frames>240 or a.max_side<128 or a.points<4:p.error("Invalid diagnostic settings")
+    root=Path(a.output);root.mkdir(exist_ok=True,parents=True)
+    {"prepare":prepare,"tap":tap,"waft":waft,"glue":glue,"report":report}[a.stage](a,root)
+
+if __name__=="__main__":main()
