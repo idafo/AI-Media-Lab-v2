@@ -28,8 +28,23 @@ class TrackingValidationTests(unittest.TestCase):
         b[:, 1, 0] = np.arange(5) * 2 + 30
         vis = np.ones((5, 2), bool)
         result = forward_backward_consistency(f, vis, b, vis, threshold_px=12)
+        self.assertEqual(result["per_point_median_error_px"], [0.0, 30.0])
         self.assertEqual(result["passed_points"], 1)
         self.assertAlmostEqual(result["pass_ratio"], 0.5)
+
+    def test_point_specific_visibility_and_nonfinite_errors(self):
+        f = np.zeros((5, 3, 2), np.float32)
+        b = f.copy()
+        b[:, :, 0] = [[0, 80, 1], [4, 12, 1], [8, 10, np.nan],
+                      [90, 14, 1], [90, 80, 1]]
+        fv = np.ones((5, 3), bool)
+        bv = fv.copy()
+        fv[3:, 0] = False
+        bv[[0, 4], 1] = False
+        bv[3:, 2] = False
+        result = forward_backward_consistency(f, fv, b, bv, threshold_px=12)
+        self.assertEqual(result["per_point_median_error_px"], [4.0, 12.0, None])
+        self.assertEqual(result["passed_points"], 2)
 
     def test_forward_backward_requires_joint_visibility(self):
         f = np.zeros((5, 1, 2), np.float32)
