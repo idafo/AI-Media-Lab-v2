@@ -151,29 +151,39 @@ def main():
     tap=cache/"tapnextpp_512.ckpt"
     waft_ckpt=pathlib.Path(a.waft_checkpoint) if a.waft_checkpoint else cache/"waft_a1_adaptation.pth"
     depth=waft/"depth-anything-ckpts"/"depth_anything_v2_vits.pth"
-    def weights():
+
+    def tap_weights():
+        if not a.skip_downloads:download(TAP_URL,tap)
+        if not tap.exists() or tap.stat().st_size<100_000:
+            raise RuntimeError("Missing or short TAPNext++ checkpoint")
+        state["tap_checkpoint"]=str(tap)
+
+    def waft_weights():
         if not a.skip_downloads:
-            download(TAP_URL,tap)
             if not waft_ckpt.exists() or waft_ckpt.stat().st_size<100_000:
                 run([py,"-m","gdown","--id",WAFT_GDRIVE,"-O",waft_ckpt],
                     logs/"download_waft.log")
             download(DEPTH_URL,depth)
-        for file in (tap,waft_ckpt,depth):
+        for file in (waft_ckpt,depth):
             if not file.exists() or file.stat().st_size<100_000:
-                raise RuntimeError("Missing or short checkpoint "+str(file))
-        state["checkpoint_paths"]={"tap":str(tap),"waft":str(waft_ckpt),
-            "depth":str(depth)}
-    downloaded=attempt("weights",weights)
+                raise RuntimeError("Missing or short WAFT weight file "+str(file))
+        state["waft_checkpoint"]=str(waft_ckpt)
+        state["depth_checkpoint"]=str(depth)
 
-    if downloaded:
+    tap_weights_ok=attempt("tap_weights",tap_weights)
+    waft_weights_ok=attempt("waft_weights",waft_weights)
+    if tap_weights_ok:
         track_ok=attempt("tap",lambda:stage("tap",["--tap-checkpoint",tap]))
     else:
-        track_ok=False;stages["tap"]={"ok":False,"skipped":"missing weights"};save()
+        track_ok=False;stages["tap"]={"ok":False,"skipped":"TAPNext weights missing"};save()
     if track_ok:
-        attempt("waft",lambda:stage("waft",[
-            "--waft-repo",waft,
-            "--waft-config",waft/"config/a1/tar-c-t.json",
-            "--waft-checkpoint",waft_ckpt],cwd=waft))
+        if waft_weights_ok:
+            attempt("waft",lambda:stage("waft",[
+                "--waft-repo",waft,
+                "--waft-config",waft/"config/a1/tar-c-t.json",
+                "--waft-checkpoint",waft_ckpt],cwd=waft))
+        else:
+            stages["waft"]={"ok":False,"skipped":"WAFT weights missing"};save()
         attempt("glue",lambda:stage("glue",[]))
     else:
         for name in ("waft","glue"):
