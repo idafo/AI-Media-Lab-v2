@@ -71,7 +71,7 @@ def forward_backward_consistency(
             per_point.append(None)
             passed.append(False)
             continue
-        median = float(np.median(errors[valid]))
+        median = float(np.median(errors[valid, i]))
         per_point.append(median)
         passed.append(median <= threshold_px)
     valid_errors = [x for x in per_point if x is not None]
