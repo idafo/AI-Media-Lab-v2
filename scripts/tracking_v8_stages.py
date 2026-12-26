@@ -58,17 +58,41 @@ def prepare(a,r):
 
 def tap(a,r):
     from engine.media.tracking_neural import TAPNextBackend
+    from engine.media.tracking_identity import replenish
     info=meta(r);q=np.load(r/"query.npy")
     model=TAPNextBackend(a.tap_checkpoint,resolution=a.resolution)
-    xy=[];visible=[]
-    for i in range(info["frames"]):
-        x,v=model.step(frame(r,i),q if i==0 else None)
-        if x.shape!=q.shape or v.shape!=(len(q),):raise RuntimeError("TAP shape mismatch")
-        xy.append(x);visible.append(v)
-    xy=np.asarray(xy,np.float32);v=np.asarray(visible,bool)
+    t=info["frames"];h,w=info["work_hw"]
+    budget=len(q);capacity=budget*4
+    xy=np.full((t,capacity,2),np.nan,np.float32)
+    v=np.zeros((t,capacity),bool)
+    birth=np.full(capacity,-1,int)
+    ids=np.arange(budget);birth[ids]=0;next_id=budget
+    pending=q
+    for i in range(t):
+        bgr=frame(r,i)
+        x,vis=model.step(bgr,pending)
+        pending=None
+        if x.shape!=(len(ids),2) or vis.shape!=(len(ids),):
+            raise RuntimeError("TAP shape mismatch")
+        vis=vis & np.isfinite(x).all(1)&(x[:,0]>=0)&(x[:,0]<w)&(x[:,1]>=0)&(x[:,1]<h)
+        xy[i,ids]=x;v[i,ids]=vis
+        # Restart only with fresh IDs: a reset is not proof of identity.
+        # Existing cohort remains untouched until its segment ends.
+        if i+1<t and i>=3 and (i+1)%4==0 and vis.sum()<.65*budget and next_id<capacity:
+            nxt=frame(r,i+1)
+            raw=cv2.goodFeaturesToTrack(cv2.cvtColor(nxt,cv2.COLOR_BGR2GRAY),
+                maxCorners=budget*4,qualityLevel=.01,minDistance=5)
+            if raw is not None:
+                new=replenish([],raw.reshape(-1,2),(h,w),
+                    min(budget,capacity-next_id),min_distance=max(5,w/150))
+                if len(new)>=4:
+                    ids=np.arange(next_id,next_id+len(new))
+                    birth[ids]=i+1;next_id+=len(new);pending=new
+    xy=xy[:,:next_id];v=v[:,:next_id];birth=birth[:next_id]
     np.savez_compressed(r/"tap.npz",xy_work=xy,
-        xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),visible=v)
-    print("TAP visibility",float(v.mean()),flush=True)
+        xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),visible=v,
+        track_ids=np.arange(next_id),birth_frame=birth)
+    print("TAP visible per frame",v.sum(1).tolist(),"unique IDs",next_id,flush=True)
 
 def sample_flow(flow,points):
     h,w=flow.shape[:2]
@@ -139,7 +163,9 @@ def report(a,r):
         "LightGlue candidates are NEVER accepted into tracks",
         "No masks, full renders, or source modification"]}
     if (r/"tap.npz").exists():
-        d=np.load(r/"tap.npz");result["tap_visible"]=float(d["visible"].mean())
+        d=np.load(r/"tap.npz");result["tap_visible"]=float(d["visible"][:,:info["points"]].mean())
+        result["visible_per_frame"]=d["visible"].sum(1).tolist()
+        result["unique_track_ids"]=int(d["visible"].shape[1])
     if (r/"fusion.npz").exists():
         d=np.load(r/"fusion.npz")
         result["verified_fraction_excluding_first_frame"]=float(d["verified"][1:].mean())
