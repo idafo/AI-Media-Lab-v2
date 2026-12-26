@@ -66,28 +66,30 @@ def tap(a,r):
     xy=np.full((t,capacity,2),np.nan,np.float32)
     v=np.zeros((t,capacity),bool)
     birth=np.full(capacity,-1,int)
-    ids=np.arange(budget);birth[ids]=0;next_id=budget
-    pending=q
-    for i in range(t):
-        bgr=frame(r,i)
-        x,vis=model.step(bgr,pending)
-        pending=None
-        if x.shape!=(len(ids),2) or vis.shape!=(len(ids),):
-            raise RuntimeError("TAP shape mismatch")
-        vis=vis & np.isfinite(x).all(1)&(x[:,0]>=0)&(x[:,0]<w)&(x[:,1]>=0)&(x[:,1]<h)
-        xy[i,ids]=x;v[i,ids]=vis
-        # Restart only with fresh IDs: a reset is not proof of identity.
-        # Existing cohort remains untouched until its segment ends.
-        if i+1<t and i>=3 and (i+1)%4==0 and vis.sum()<.65*budget and next_id<capacity:
-            nxt=frame(r,i+1)
-            raw=cv2.goodFeaturesToTrack(cv2.cvtColor(nxt,cv2.COLOR_BGR2GRAY),
+    birth[:budget]=0;next_id=budget
+    cohorts=[(0,np.arange(budget),q)]
+    # Sequential replay of cohorts avoids concurrent GPU model states.
+    while cohorts:
+        start,ids,queries=cohorts.pop(0)
+        for i in range(start,t):
+            x,vis=model.step(frame(r,i),queries if i==start else None)
+            if x.shape!=(len(ids),2) or vis.shape!=(len(ids),):
+                raise RuntimeError("TAP shape mismatch")
+            vis=vis & np.isfinite(x).all(1)&(x[:,0]>=0)&(x[:,0]<w)&(x[:,1]>=0)&(x[:,1]<h)
+            xy[i,ids]=x;v[i,ids]=vis
+        for i in range(start+4,t,4):
+            active=xy[i,v[i]]
+            if len(active)>=.65*budget or next_id>=capacity:continue
+            raw=cv2.goodFeaturesToTrack(cv2.cvtColor(frame(r,i),cv2.COLOR_BGR2GRAY),
                 maxCorners=budget*4,qualityLevel=.01,minDistance=5)
-            if raw is not None:
-                new=replenish([],raw.reshape(-1,2),(h,w),
-                    min(budget,capacity-next_id),min_distance=max(5,w/150))
-                if len(new)>=4:
-                    ids=np.arange(next_id,next_id+len(new))
-                    birth[ids]=i+1;next_id+=len(new);pending=new
+            if raw is None:continue
+            new=replenish(active,raw.reshape(-1,2),(h,w),
+                min(budget-len(active),capacity-next_id),min_distance=max(5,w/150))
+            if len(new)>=4:
+                new_ids=np.arange(next_id,next_id+len(new))
+                birth[new_ids]=i;next_id+=len(new)
+                cohorts.append((i,new_ids,new))
+                break
     xy=xy[:,:next_id];v=v[:,:next_id];birth=birth[:next_id]
     np.savez_compressed(r/"tap.npz",xy_work=xy,
         xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),visible=v,
