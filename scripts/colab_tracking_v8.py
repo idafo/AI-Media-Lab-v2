@@ -51,6 +51,7 @@ def main():
     parser.add_argument("--frames",type=int,default=24)
     parser.add_argument("--max-side",type=int,default=768)
     parser.add_argument("--points",type=int,default=128)
+    parser.add_argument("--video-index",type=int,default=0)
     parser.add_argument("--skip-install",action="store_true")
     parser.add_argument("--skip-downloads",action="store_true")
     a=parser.parse_args()
@@ -144,7 +145,7 @@ def main():
         unit_env=os.environ.copy()
         unit_env["PYTHONPATH"]=str(repo)
         run([py,"-m","pytest","-q",repo/"tests/test_tracking_v8_stages.py",
-             repo/"tests/test_tracking_fusion.py"],
+             repo/"tests/test_tracking_fusion.py",repo/"tests/test_tracking_identity.py"],
             logs/"cpu_unit_tests.log",cwd=repo,env=unit_env)
     if not attempt("cpu_unit_tests",unit_tests):return 4
 
@@ -159,8 +160,8 @@ def main():
         videos=sorted(x for x in pathlib.Path(a.assets).rglob("*")
             if x.is_file() and x.suffix.lower() in EXT)
         if not videos:raise RuntimeError("No videos in "+str(a.assets))
-        state["selected_video"]=str(videos[0]);state["video_count"]=len(videos)
-        stage("prepare",["--video",videos[0],"--frames",a.frames,
+        state["selected_video"]=str(videos[a.video_index]);state["video_count"]=len(videos)
+        stage("prepare",["--video",videos[a.video_index],"--frames",a.frames,
             "--max-side",a.max_side,"--points",a.points])
     if not attempt("prepare",prepare):return 5
 
@@ -206,9 +207,11 @@ def main():
             stages[name]={"ok":False,"skipped":"TAPNext failed"}
         save()
 
+    if stages.get("waft",{}).get("ok") and stages.get("glue",{}).get("ok"):
+        attempt("finalize",lambda:stage("finalize",[]))
     attempt("report",lambda:stage("report",[]))
     state["status"]="complete" if all(stages.get(name,{}).get("ok")
-        for name in ("tap","waft","glue","report")) else "partial_or_failed"
+        for name in ("tap","waft","glue","finalize","report")) else "partial_or_failed"
     save()
     return 0 if state["status"]=="complete" else 6
 
