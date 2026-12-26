@@ -213,7 +213,8 @@ def main():
     return 0 if state["status"]=="complete" else 6
 
 if __name__=="__main__":
-    try:sys.exit(main())
-    except BaseException:
+    try:code=main()
+    except Exception:
         print(traceback.format_exc(),flush=True)
-        sys.exit(99)
+        code=99
+    sys.exit(code)
