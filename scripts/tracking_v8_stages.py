@@ -118,20 +118,25 @@ def waft(a,r):
     verified=np.zeros_like(visible,bool)
     residual=np.full(visible.shape,np.nan,np.float32)
     cycle=np.full(visible.shape,np.nan,np.float32)
+    predictions=np.full_like(xy,np.nan)
+    prediction_valid=np.zeros_like(visible)
     for i in range(1,info["frames"]):
         first=frame(r,i-1);second=frame(r,i)
-        predicted,good=sample_flow(model.flow(first,second),xy[i-1])
-        returned,backgood=sample_flow(model.flow(second,first),predicted)
+        forward=model.flow(first,second)
+        predicted,good=sample_flow(forward,xy[i-1])
+        backward=model.flow(second,first)
+        returned,backgood=sample_flow(backward,predicted)
         err=np.linalg.norm(returned-xy[i-1],axis=1)
         valid=good&backgood&visible[i-1]&(err<=a.fb_px)
         _,_,passed,res=fuse_step(xy[i],visible[i],predicted,valid,
                                   tolerance_px=a.tolerance_px)
         verified[i]=passed;residual[i]=res;cycle[i]=err
+        predictions[i]=predicted;prediction_valid[i]=valid
         print("WAFT",i,"/",info["frames"]-1,"verified",int(passed.sum()),flush=True)
     np.savez_compressed(r/"fusion.npz",xy_work=xy,
         xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),
         visible=visible,verified=verified,residual_work_px=residual,
-        flow_cycle_work_px=cycle)
+        flow_cycle_work_px=cycle,flow_prediction=predictions,flow_valid=prediction_valid)
 
 def glue(a,r):
     from engine.media.tracking_lightglue import LightGlueBackend
@@ -139,6 +144,7 @@ def glue(a,r):
     xy=d["xy_work"];visible=d["visible"]
     model=LightGlueBackend()
     found=np.full_like(xy,np.nan);conf=np.full(visible.shape,np.nan,np.float32)
+    anchors=np.full(visible.shape,-1,int)
     for i in range(1,info["frames"]):
         missing=np.flatnonzero(~visible[i]&visible[:i].any(0))
         if not len(missing):continue
@@ -154,10 +160,39 @@ def glue(a,r):
             nearest=dist.argmin(1);unique=np.bincount(nearest,minlength=len(src))
             for j,m in enumerate(nearest):
                 if dist[j,m]<=a.glue_px and scores[m]>=a.glue_score and unique[m]==1:
-                    found[i,ids[j]]=dst[m];conf[i,ids[j]]=scores[m]
+                    found[i,ids[j]]=dst[m];conf[i,ids[j]]=scores[m];anchors[i,ids[j]]=k
     np.savez_compressed(r/"recovery_candidates.npz",xy_work=found,
-        xy_source=source_xy(found,info["work_hw"],info["source_hw"]),score=conf)
+        xy_source=source_xy(found,info["work_hw"],info["source_hw"]),score=conf,anchor_frame=anchors)
     print("Unverified recovery candidates",int(np.isfinite(found).all(2).sum()),flush=True)
+
+def finalize(a,r):
+    from engine.media.tracking_identity import recovery_gate
+    info=meta(r);d=np.load(r/"tap.npz");f=np.load(r/"fusion.npz")
+    g=np.load(r/"recovery_candidates.npz")
+    xy=d["xy_work"].copy();visible=d["visible"].copy()
+    accepted=np.zeros_like(visible)
+    # Only one-frame gaps have independent WAFT evidence in this audit.
+    # Longer gaps remain proposals rather than invented identities.
+    for i in range(1,len(xy)):
+        ids=np.flatnonzero(~visible[i]&f["flow_valid"][i]&
+            (g["anchor_frame"][i]==i-1))
+        if not len(ids):continue
+        proposed=g["xy_work"][i,ids]
+        error=np.linalg.norm(proposed-f["flow_prediction"][i,ids],axis=1)
+        keep=recovery_gate(ids,proposed,g["score"][i,ids],
+            f["flow_cycle_work_px"][i,ids],error,
+            max_cycle=a.fb_px,max_disagreement=a.tolerance_px)
+        # Reject collisions with already visible points and other proposals.
+        for j in np.flatnonzero(keep):
+            active=xy[i,visible[i]]
+            if len(active) and np.min(np.linalg.norm(active-proposed[j],axis=1))<2:continue
+            if np.sum(np.linalg.norm(proposed-proposed[j],axis=1)<2)>1:continue
+            idx=ids[j];xy[i,idx]=proposed[j];visible[i,idx]=True;accepted[i,idx]=True
+    np.savez_compressed(r/"final_tracks.npz",xy_work=xy,
+        xy_source=source_xy(xy,info["work_hw"],info["source_hw"]),
+        visible=visible,verified=f["verified"]|accepted,recovered=accepted,
+        track_ids=d["track_ids"],birth_frame=d["birth_frame"])
+    print("Independently corroborated recoveries",int(accepted.sum()),flush=True)
 
 def report(a,r):
     info=meta(r)
@@ -181,12 +216,16 @@ def report(a,r):
     if (r/"recovery_candidates.npz").exists():
         d=np.load(r/"recovery_candidates.npz")
         result["unverified_recovery_candidates"]=int(np.isfinite(d["xy_work"]).all(2).sum())
+    if (r/"final_tracks.npz").exists():
+        d=np.load(r/"final_tracks.npz")
+        result["accepted_recoveries"]=int(d["recovered"].sum())
+        result["final_verified_per_frame"]=d["verified"].sum(1).tolist()
     (r/"report.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
     print("Report saved",flush=True)
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--stage",required=True,choices=["prepare","tap","waft","glue","report"])
+    p.add_argument("--stage",required=True,choices=["prepare","tap","waft","glue","finalize","report"])
     p.add_argument("--output",required=True)
     p.add_argument("--video",default="")
     p.add_argument("--frames",type=int,default=24)
@@ -205,6 +244,6 @@ def main():
     a=p.parse_args()
     if a.frames<2 or a.frames>240 or a.max_side<128 or a.points<4:p.error("Invalid diagnostic settings")
     root=Path(a.output);root.mkdir(exist_ok=True,parents=True)
-    {"prepare":prepare,"tap":tap,"waft":waft,"glue":glue,"report":report}[a.stage](a,root)
+    {"prepare":prepare,"tap":tap,"waft":waft,"glue":glue,"finalize":finalize,"report":report}[a.stage](a,root)
 
 if __name__=="__main__":main()
