@@ -125,6 +125,13 @@ def main():
     if not attempt("gpu_probe",probe):return 3
 
     def validate():
+        if not waft.is_dir():
+            run(["git","clone","--depth","1",
+                 "https://github.com/princeton-vl/WAFT.git",waft],
+                logs/"clone_waft.log")
+        for label,source in (("engine",repo),("WAFT",waft)):
+            state[label+"_commit"]=subprocess.check_output(
+                ["git","rev-parse","HEAD"],cwd=source,text=True).strip()
         if not (waft/"config/a1/tar-c-t.json").is_file():
             raise RuntimeError("WAFT A1 config missing: "+str(waft))
         if not (waft/"thirdparty/DepthAnythingV2/depth_anything_v2/dpt.py").is_file():
