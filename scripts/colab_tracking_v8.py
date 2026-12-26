@@ -133,6 +133,15 @@ def main():
             raise RuntimeError("V8 stages script missing")
     if not attempt("source_check",validate):return 4
 
+    def unit_tests():
+        unit_env=os.environ.copy()
+        unit_env["PYTHONPATH"]=str(repo)
+        run([py,"-m","pytest","-q",repo/"tests/test_tracking_v8_stages.py",
+             repo/"tests/test_tracking_fusion.py"],
+            logs/"cpu_unit_tests.log",cwd=repo,env=unit_env)
+    if not attempt("cpu_unit_tests",unit_tests):return 4
+
+
     def stage(name,extra,cwd=repo):
         subenv=os.environ.copy()
         subenv["PYTHONPATH"]=str(repo)+os.pathsep+str(waft)
