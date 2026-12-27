@@ -123,12 +123,34 @@ def main():
     p.add_argument('--max-side',type=int,default=768);p.add_argument('--points',type=int,default=128);p.add_argument('--interval',type=int,default=8)
     p.add_argument('--start-frame',type=int,default=0);p.add_argument('--cycle-px',type=float,default=7.5);p.add_argument('--agreement-px',type=float,default=7.5)
     p.add_argument('--match-px',type=float,default=5.);p.add_argument('--spacing',type=float,default=12.);p.add_argument('--glue-score',type=float,default=.8)
+    p.add_argument('--element-csv',type=Path,help='Selected ELEMENT AI rows for masked rendering')
     a=p.parse_args()
     if a.limit<0 or a.frames<0 or a.frames==1 or a.start_frame<0 or a.max_side<128 or a.points<4 or a.interval<1 or min(a.cycle_px,a.agreement_px,a.match_px,a.spacing)<=0 or not 0<=a.glue_score<=1:p.error('Invalid settings')
     repo=Path(a.repo).resolve();assets=Path(a.assets).resolve();cache=Path(a.cache).resolve();waft=Path(a.waft_repo).resolve()
     videos=sorted(x for x in assets.rglob('*') if x.is_file() and x.suffix.lower() in EXT)
     if not videos:raise RuntimeError('No video files in '+str(assets))
     selected=videos[:a.limit] if a.limit else videos
+    windows=[]
+    if a.element_csv:
+        import csv,cv2
+        with a.element_csv.open(encoding='utf-8-sig',newline='') as file:
+            rows=list(csv.DictReader(file))
+        if a.limit:rows=rows[:a.limit]
+        if not rows or a.frames<2:raise ValueError('Select finite windows')
+        selected=[]
+        for row in rows:
+            matches=[x for x in videos if x.name==row['video_name']]
+            if len(matches)!=1:raise ValueError('Missing or ambiguous source '+row['video_name'])
+            clip=matches[0]
+            element=row['best_element']
+            if element not in ('FIRE','WATER','LIGHTNING'):raise ValueError(element)
+            cap=cv2.VideoCapture(str(clip))
+            fps=cap.get(cv2.CAP_PROP_FPS);length=int(cap.get(cv2.CAP_PROP_FRAME_COUNT));cap.release()
+            center=round(float(row['timestamp'])*fps)
+            if fps<=0 or center<0 or center>=length or length<2:raise ValueError('Bad window '+str(clip))
+            start=max(0,min(length-a.frames,center-a.frames//2))
+            selected.append(clip)
+            windows.append(dict(element=element,start=start,anchor=center))
     print(f'V10.3: {len(videos)} found, {len(selected)} selected; {a.frames or "all"} native frames, max-side={a.max_side}; MP4 tracking previews',flush=True)
     root=Path(a.output).resolve();root.mkdir(parents=True,exist_ok=True)
     settings={k:getattr(a,k) for k in ('frames','max_side','points','interval','start_frame','cycle_px','agreement_px','match_px','spacing','glue_score')}
@@ -150,7 +172,10 @@ def main():
     inputs=[]
     for i,x in enumerate(selected):
         print(f'Fingerprint {i+1}/{len(selected)}: {x.name}',flush=True);inputs.append(signature(x))
-    manifest={'version':'10.1','settings':settings,'provenance':provenance,'inputs':inputs}
+    manifest={'version':'10.3','settings':settings,'provenance':provenance,'inputs':inputs}
+    if windows:
+        manifest['element_windows']=windows
+        STAGES['manga']=('original.mp4','mask.mp4','manga.mp4','alpha.zip','manga.json')
     run_key=identity(manifest);run_root=root/run_key[:20];run_root.mkdir(exist_ok=True)
     mp=run_root/'manifest.json'
     if mp.exists() and json.loads(mp.read_text())!=manifest:raise RuntimeError('Run manifest mismatch')
@@ -164,11 +189,16 @@ def main():
         atomic_json(jpath,config)
         cmd=[py,'-u',repo/'scripts/tracking_v10_3_stages.py','--video',source['path'],'--output',job,
              '--tap-checkpoint',model_files[0],'--waft-repo',waft,'--waft-checkpoint',model_files[1],'--waft-config',model_files[3]]
-        for k,v in settings.items():cmd.extend(['--'+k.replace('_','-'),str(v)])
+        options=settings.copy()
+        if windows:options['start_frame']=windows[i]['start']
+        for k,v in options.items():cmd.extend(['--'+k.replace('_','-'),str(v)])
         print(f'\n[{i+1}/{len(selected)}] {Path(source["path"]).name}',flush=True)
         entry={'job':job.name,'video':source['path']}
         try:
-            execute_job(job,key,{s:cmd+['--stage',s] for s in STAGES},env,repo)
+            commands={s:cmd+['--stage',s] for s in STAGES}
+            if windows:
+                commands['manga']=[py,'-u',repo/'scripts/element_manga_stage.py',job,windows[i]['element']]
+            execute_job(job,key,commands,env,repo)
             entry.update(status='complete',report=json.loads((job/'report.json').read_text()))
         except Exception as e:
             entry.update(status='failed',error=str(e));print('JOB FAILED:',e,flush=True)
