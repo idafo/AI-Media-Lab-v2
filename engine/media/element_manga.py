@@ -25,7 +25,7 @@ def matte(frame, element):
     white=(s<90)&(v>216)&grow(body,8 if element=="WATER" else 32)
     domain=body | white
     if element=="FIRE":domain &= grow(seeds,14) | white
-    labels_n,labels,stats,_=cv.connectedComponentsWithStats(grow(domain,1))
+    labels_n,labels,stats,_=cv.connectedComponentsWithStats(np.ascontiguousarray(grow(domain,1), dtype=np.uint8))
     hits=np.bincount(labels[seeds],minlength=labels_n)
     allowed=(hits>=max(3,round(5*scale**2))) & (stats[:,4]>=20*scale**2)
     allowed[0]=False
