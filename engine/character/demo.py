@@ -37,8 +37,11 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
     frames = []
     for frame in range(frame_count + 1):
         t = frame / frame_count
-        wave = math.sin(2.0 * math.pi * t)
-        breathe = math.sin(2.0 * math.pi * t)
+        # Sample the final loop frame at the exact initial phase. This avoids
+        # tiny sin(2*pi) floating-point residue and closes the whole pose exactly.
+        phase = 0.0 if frame == frame_count else t
+        wave = math.sin(2.0 * math.pi * phase)
+        breathe = math.sin(2.0 * math.pi * phase)
         pose = Pose(angles={
             "torso": 0.025 * breathe,
             "neck": -0.015 * breathe,
@@ -47,7 +50,7 @@ def build_demo_animation(fps=24, duration_seconds=2.0):
             "left_forearm": 0.0,
             "right_shoulder": 0.0,
             "right_upper_arm": -0.10 + 0.06 * wave,
-            "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * t)) ,
+            "right_forearm": 0.10 + 0.42 * max(0.0, math.sin(math.pi * phase)) ,
             "left_thigh": 0.025 * wave,
             "right_thigh": -0.025 * wave,
             "left_shin": 0.0,

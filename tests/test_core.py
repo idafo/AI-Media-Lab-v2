@@ -125,7 +125,11 @@ class GraphTests(unittest.TestCase):
         base = self.rgb.astype(np.float32) / 255
         numpy_out = module.turbulence(base, phase=.37, scale=4, strength=.003, seed=13, backend="numpy")
         cv_out = module.turbulence(base, phase=.37, scale=4, strength=.003, seed=13, backend="opencv")
-        np.testing.assert_allclose(cv_out, numpy_out, atol=2e-6, rtol=0)
+        # cv2.remap INTER_LINEAR quantizes map fractions to 1/32-pixel steps;
+        # the NumPy reference uses full float32 fractions. Bound that known
+        # interpolation difference instead of requiring bit-identical output.
+        max_error = float(np.max(np.abs(cv_out - numpy_out)))
+        self.assertLessEqual(max_error, 1.0 / 64.0 + 1e-6)
 
     def test_turbulence_auto_backend_matches_selected_backend(self):
         import effects.turbulent_displacement as module
